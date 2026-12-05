@@ -70,3 +70,28 @@ Para executar a interface localmente: `cd frontend`, `npm install` e `npm run de
 - O nome exibido de cada usuário vem do e-mail, porque o modelo de dados não tem campo de nome. **Recomeçar do zero** limpa só o navegador; os cadastros no banco são mantidos.
 - Para executar: `.\venv\Scripts\python.exe manage.py runserver` e, em outro terminal, `npm run dev` dentro de `frontend` (o Vite repassa `/api` para a porta 8000).
 
+### autenticação e permisão da api
+
+-Verifique  se o login confere a senha , e se o estado ficou salvo no servidor 
+
+-Criar uma sessão autenticada no servidor após login e permitir encerrar pelo logout 
+
+
+-aplicar permissões no back end:
+
+Admistrador:gerenciamento de contas e professores manter horario base 
+
+Coordenador: Gerenciar a estrutura acadêmica / gerenciar slots de horários  e ver os horários 
+disponibilidade dos professores 
+
+Professor :
+Marcar a disponibilidade dele para dar aula e também ver somente a própria disponibilidade podendo alterar somente a própria disponibilidade 
+
+
+Critério de teste:
+
+Cada papel só consegue executar a operação definindo pela matriz acima 
+
+
+Não mexer :
+Em nenhum arquivo além dos citados acimas

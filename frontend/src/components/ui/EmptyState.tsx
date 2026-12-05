@@ -2,7 +2,7 @@ import { CalendarDays } from 'lucide-react'
 
 type EmptyStateProps = {
   title: string
-  text: string
+  text?: string
 }
 
 export function EmptyState({ title, text }: EmptyStateProps) {
@@ -12,7 +12,7 @@ export function EmptyState({ title, text }: EmptyStateProps) {
         <CalendarDays size={21} />
       </div>
       <strong>{title}</strong>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
     </div>
   )
 }

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Check, Clock3 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Check, Clock3, Save } from 'lucide-react'
 import { weekDays } from '../shared/constants'
 import type { Account, Data, Role, Row } from '../shared/types'
 import { id } from '../shared/utils'
@@ -10,12 +10,12 @@ type AvailabilityProps = {
   accounts: Account[]
   role: Role
   email: string
-  onChange: (availability: Row[]) => void
+  onChange: (availability: Row[]) => void | Promise<unknown>
 }
 
 const turns = ['Manhã', 'Tarde', 'Noite']
 
-// Grade semanal de disponibilidade: o professor marca/desmarca os slots em que pode lecionar;
+// Grade semanal de disponibilidade: o professor marca/desmarca os slots e salva quando concluir;
 // coordenação apenas consulta, escolhendo o professor.
 export function Availability({
   data,
@@ -32,53 +32,66 @@ export function Availability({
   const [turn, setTurn] = useState(
     () => turns.find(t => data.slots.some(s => s.turno === t)) || 'Manhã'
   )
+  const [saving, setSaving] = useState(false)
 
   const target = teacher ? email : selected
-  const marked = useMemo(
-    () =>
-      new Set(
-        data.availability.filter(a => a.email === target).map(a => a.slotId)
-      ),
+  const savedIds = useMemo(
+    () => data.availability.filter(a => a.email === target).map(a => a.slotId),
     [data.availability, target]
+  )
+  const [draftIds, setDraftIds] = useState<string[]>(savedIds)
+
+  useEffect(() => {
+    setDraftIds(savedIds)
+  }, [savedIds])
+
+  const marked = useMemo(
+    () => new Set(teacher ? draftIds : savedIds),
+    [teacher, draftIds, savedIds]
   )
 
   const activeSlots = data.slots.filter(s => s.turno === turn)
   const times = [...new Set(activeSlots.map(s => s.inicio))].sort()
   const days = weekDays.slice(0, 5)
 
-  // Alterna um slot na disponibilidade do próprio professor.
+  // Alterna um slot no rascunho de disponibilidade do próprio professor.
   const toggle = (slotId: string) => {
     if (!teacher) return
-    onChange(
-      marked.has(slotId)
-        ? data.availability.filter(
-            a => !(a.email === email && a.slotId === slotId)
-          )
-        : [...data.availability, { id: id(), email, slotId }]
+    setDraftIds(prev =>
+      prev.includes(slotId)
+        ? prev.filter(s => s !== slotId)
+        : [...prev, slotId]
     )
   }
 
-  // Marca ou limpa todos os slots do turno exibido.
+  // Marca ou limpa todos os slots do turno exibido no rascunho.
   const setTurn_ = (available: boolean) => {
     if (!teacher) return
     const ids = new Set(activeSlots.map(s => s.id))
-    const others = data.availability.filter(
-      a => !(a.email === email && ids.has(a.slotId))
-    )
-    onChange(
-      available
-        ? [...others, ...activeSlots.map(s => ({ id: id(), email, slotId: s.id }))]
-        : others
-    )
+    setDraftIds(prev => {
+      const others = prev.filter(s => !ids.has(s))
+      return available ? [...others, ...activeSlots.map(s => s.id)] : others
+    })
+  }
+
+  const save = async () => {
+    if (!teacher || saving) return
+    setSaving(true)
+    try {
+      const others = data.availability.filter(a => a.email !== email)
+      await onChange([
+        ...others,
+        ...draftIds.map(slotId => ({ id: id(), email, slotId })),
+      ])
+    } finally {
+      setSaving(false)
+    }
   }
 
   if (!data.slots.length) {
     return (
       <section className="schedule">
-        <EmptyState
-          title="Nenhum horário-base cadastrado"
-          text="A disponibilidade é informada sobre os horários-base. Peça à coordenação ou ao administrador para cadastrá-los."
-        />
+        <EmptyState title="Nenhum horário cadastrado" />
       </section>
     )
   }
@@ -131,6 +144,16 @@ export function Availability({
                 Limpar turno
               </button>
             </>
+          )}
+          {teacher && (
+            <button
+              className="btn primary"
+              onClick={save}
+              disabled={saving}
+            >
+              <Save size={14} />
+              {saving ? 'Salvando...' : 'Salvar disponibilidade'}
+            </button>
           )}
         </div>
       </div>

@@ -8,6 +8,12 @@ export type ServerState = Data & {
   generation: GenerationResult | null
 }
 
+export type SessionStatus = {
+  authenticated: boolean
+  needs_admin_setup: boolean
+  user: Account | null
+}
+
 type RawState = Data & {
   accounts: Account[]
   periodo_letivo: { id: number; rotulo: string } | null
@@ -20,6 +26,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response
   try {
     response = await fetch(BASE + path, {
+      credentials: 'same-origin',
       ...init,
       headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
     })
@@ -79,11 +86,15 @@ function toState(raw: RawState): ServerState {
 }
 
 export const api = {
+  checkSession: () => call<SessionStatus>('/ui/sessao/'),
+
   loadState: async () => toState(await call<RawState>('/ui/estado/')),
 
   // Retorna a conta ou lança erro com `motivo` ('email' | 'senha' | 'perfil').
   login: (email: string, password: string, role: Role) =>
     call<Account>('/ui/login/', json('POST', { email, password, role })),
+
+  logout: () => call<{ detail: string }>('/ui/logout/', json('POST')),
 
   createAccount: async (account: { email: string; password: string; role: Role }) => {
     const raw = await call<RawState & { conta: Account }>(
@@ -123,6 +134,7 @@ export const api = {
   generate: async (periodoLetivoId: number, solicitadoPorId: string) => {
     const response = await fetch(BASE + '/execucoes/gerar/', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         periodo_letivo_id: periodoLetivoId,
@@ -131,9 +143,16 @@ export const api = {
     }).catch(() => {
       throw new Error('Não foi possível conectar ao servidor de geração.')
     })
+    const body = (await response.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >
     if (response.status !== 201 && response.status !== 422) {
-      throw new Error('Erro ao comunicar com o motor de geração.')
+      throw new Error(
+        (typeof body.detail === 'string' && body.detail) ||
+          'Erro ao comunicar com o motor de geração.'
+      )
     }
-    return (await response.json()) as Record<string, unknown>
+    return body
   },
 }

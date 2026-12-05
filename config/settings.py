@@ -79,6 +79,12 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "timetabling_api.permissions.SessaoAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "timetabling_api.permissions.EstaAutenticado",
+    ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         "rest_framework.renderers.BrowsableAPIRenderer",

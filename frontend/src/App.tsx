@@ -44,6 +44,7 @@ export default function App() {
   )
   const [loaded, setLoaded] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [needsAdminSetup, setNeedsAdminSetup] = useState(false)
 
   const [screen, setScreen] = useState<Screen>('Horários')
   const [screenHistory, setScreenHistory] = useState<Screen[]>([])
@@ -74,14 +75,25 @@ export default function App() {
 
   const reload = useCallback(async () => {
     try {
-      applyState(await api.loadState())
+      const status = await api.checkSession()
+      setNeedsAdminSetup(status.needs_admin_setup)
+      if (status.authenticated && status.user) {
+        applyState(await api.loadState())
+        setSession(status.user)
+      } else {
+        setSession(null)
+        setAccounts([])
+        setData(emptyData)
+        setPeriodoLetivoId(null)
+        setGenerationResult(null)
+      }
       setLoadError('')
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     } finally {
       setLoaded(true)
     }
-  }, [applyState])
+  }, [applyState, setSession])
 
   useEffect(() => {
     reload()
@@ -104,7 +116,7 @@ export default function App() {
 
   const active = session && accounts.find(a => a.id === session.id)
   const role = active?.role
-  const isFirst = loaded && !loadError && !accounts.some(a => a.role === 'ADMIN')
+  const isFirst = loaded && !loadError && needsAdminSetup
 
   const go = (next: Screen) => {
     if (next !== screen) setScreenHistory(old => [...old, screen])
@@ -131,6 +143,7 @@ export default function App() {
       })
       applyState(state)
       setSession(created)
+      setNeedsAdminSetup(false)
       setScreen('Horários')
       notify('Acesso criado. A grade da escola já está disponível.')
     } catch (err) {
@@ -138,18 +151,33 @@ export default function App() {
     }
   }
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await api.logout()
+    } catch {
+      // Limpa a sessão local mesmo se a chamada falhar
+    }
     setSession(null)
+    setAccounts([])
+    setData(emptyData)
+    setPeriodoLetivoId(null)
+    setGenerationResult(null)
     setScreenHistory([])
     setLoginError('')
+    reload()
   }
 
-  const resetAll = () => {
+  const resetAll = async () => {
     if (role !== 'ADMIN') return
     const confirmed = window.confirm(
       'Isso encerrará a sessão e limpará as informações guardadas neste navegador. Os cadastros do banco de dados serão mantidos. Deseja continuar?'
     )
     if (!confirmed) return
+    try {
+      await api.logout()
+    } catch {
+      // Prossegue com a limpeza local
+    }
     ;[
       'grade.accounts',
       'grade.data',
@@ -224,7 +252,9 @@ export default function App() {
         onLogin={async (email, password, wanted) => {
           try {
             const found = await api.login(email, password, wanted)
+            applyState(await api.loadState())
             setSession(found)
+            setNeedsAdminSetup(false)
             setScreen('Horários')
             setLoginError('')
           } catch (err) {
@@ -496,7 +526,10 @@ export default function App() {
                 const slotIds = availability
                   .filter(a => a.email === active.email)
                   .map(a => a.slotId)
-                mutate(() => api.setAvailability(active.email, slotIds), '')
+                return mutate(
+                  () => api.setAvailability(active.email, slotIds),
+                  'Disponibilidade salva.'
+                )
               }}
             />
           ) : screen === 'Usuários' ? (

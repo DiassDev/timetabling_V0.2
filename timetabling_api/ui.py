@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models import Max, ProtectedError
 from rest_framework import status
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -34,6 +35,7 @@ from .models import (
     Turno,
     Usuario,
 )
+from .permissions import EstaAutenticado, encerrar_sessao, iniciar_sessao, obter_usuario
 from .serializers import ExecucaoGeracaoSerializer
 from .services import _obter_periodo_letivo_padrao
 
@@ -62,9 +64,11 @@ def periodo_ativo() -> PeriodoLetivo:
     return PeriodoLetivo.objects.filter(ativo=True).order_by("-id").first() or _obter_periodo_letivo_padrao()
 
 
-def estado_completo() -> dict:
-    """Monta todas as coleções consumidas pelas telas a partir do banco."""
+def estado_completo(usuario: Usuario | None = None) -> dict:
+    """Monta todas as coleções consumidas pelas telas, filtradas pelo papel do usuário."""
     periodo = periodo_ativo()
+    eh_professor = bool(usuario and usuario.papel == PapelUsuario.PROFESSOR)
+    eh_admin = bool(usuario and usuario.papel == PapelUsuario.ADMIN)
 
     slots = [
         {
@@ -99,6 +103,9 @@ def estado_completo() -> dict:
         for d in Disciplina.objects.order_by("nome")
     ]
 
+    alocs_qs = Alocacao.objects.select_related("professor__usuario").filter(turma__periodo_letivo=periodo)
+    if eh_professor:
+        alocs_qs = alocs_qs.filter(professor__usuario=usuario)
     allocations = [
         {
             "id": str(a.id),
@@ -107,24 +114,47 @@ def estado_completo() -> dict:
             "turma": f"turma-{a.turma_id}",
             "aulas": str(a.aulas_semana),
         }
-        for a in Alocacao.objects.select_related("professor__usuario").filter(turma__periodo_letivo=periodo)
+        for a in alocs_qs
     ]
 
-    availability = [
-        {"id": str(d.id), "email": d.professor.usuario.email, "slotId": str(d.slot_id)}
-        for d in Disponibilidade.objects.select_related("professor__usuario").filter(periodo_letivo=periodo)
-    ]
+    if eh_admin:
+        availability = []
+    else:
+        disp_qs = Disponibilidade.objects.select_related("professor__usuario").filter(periodo_letivo=periodo)
+        if eh_professor:
+            disp_qs = disp_qs.filter(professor__usuario=usuario)
+        availability = [
+            {"id": str(d.id), "email": d.professor.usuario.email, "slotId": str(d.slot_id)}
+            for d in disp_qs
+        ]
+
+    if eh_professor:
+        accounts = [conta_ui(usuario)]
+    else:
+        accounts = [conta_ui(u) for u in Usuario.objects.filter(ativo=True).order_by("id")]
 
     ultima = ExecucaoGeracao.objects.filter(periodo_letivo=periodo).order_by("-id").first()
+    ultima_data = ExecucaoGeracaoSerializer(ultima).data if ultima else None
+    if ultima_data and eh_professor and usuario is not None:
+        email_prof = usuario.email.lower()
+        prof = Professor.objects.filter(usuario=usuario).first()
+        prof_id = prof.id if prof else None
+        ultima_data = dict(ultima_data)
+        ultima_data["grade"] = [
+            g for g in (ultima_data.get("grade") or []) if str(g.get("professorEmail") or "").lower() == email_prof
+        ]
+        ultima_data["aulas_agendadas"] = [
+            a for a in (ultima_data.get("aulas_agendadas") or []) if a.get("professor") == prof_id
+        ]
 
     return {
         "periodo_letivo": {"id": periodo.id, "rotulo": periodo.rotulo},
-        "accounts": [conta_ui(u) for u in Usuario.objects.filter(ativo=True).order_by("id")],
+        "accounts": accounts,
         "slots": slots,
         "academic": academic,
         "allocations": allocations,
         "availability": availability,
-        "ultima_execucao": ExecucaoGeracaoSerializer(ultima).data if ultima else None,
+        "ultima_execucao": ultima_data,
     }
 
 
@@ -277,7 +307,7 @@ def remover_conta(usuario: Usuario) -> None:
 
 # ---------- Views ----------
 
-def _executar(acao) -> Response:
+def _executar(acao, usuario: Usuario | None = None) -> Response:
     """Executa a alteração em transação e devolve o estado atualizado ou uma mensagem amigável."""
     try:
         with transaction.atomic():
@@ -296,35 +326,86 @@ def _executar(acao) -> Response:
     except (Slot.DoesNotExist, Curso.DoesNotExist, Turma.DoesNotExist, Disciplina.DoesNotExist,
             Alocacao.DoesNotExist, Disponibilidade.DoesNotExist, Usuario.DoesNotExist):
         return Response({"detail": "Registro não encontrado."}, status=status.HTTP_404_NOT_FOUND)
-    return Response(estado_completo())
+    return Response(estado_completo(usuario))
+
+
+class SessaoView(APIView):
+    """Informa se há sessão autenticada ativa e se o administrador inicial ainda precisa ser criado."""
+
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        usuario = obter_usuario(request)
+        existe_admin = Usuario.objects.filter(papel=PapelUsuario.ADMIN, ativo=True).exists()
+        return Response(
+            {
+                "authenticated": usuario is not None,
+                "needs_admin_setup": not existe_admin,
+                "user": conta_ui(usuario) if usuario else None,
+            }
+        )
 
 
 class EstadoView(APIView):
+    permission_classes = [EstaAutenticado]
+
     def get(self, request):
-        return Response(estado_completo())
+        return Response(estado_completo(obter_usuario(request)))
 
 
 class LoginView(APIView):
+    permission_classes = [AllowAny]
+
     def post(self, request):
         email = str(request.data.get("email") or "").strip()
+        senha = request.data.get("password") if "password" in request.data else request.data.get("senha")
+        papel = request.data.get("role") if "role" in request.data else request.data.get("papel")
+
         usuario = Usuario.objects.filter(email__iexact=email, ativo=True).first()
         if usuario is None:
             return Response({"motivo": "email"}, status=status.HTTP_400_BAD_REQUEST)
-        if not check_password(str(request.data.get("password") or ""), usuario.senha_hash):
+        if not check_password(str(senha or ""), usuario.senha_hash):
             return Response({"motivo": "senha"}, status=status.HTTP_400_BAD_REQUEST)
-        if usuario.papel != request.data.get("role"):
+        if usuario.papel != papel:
             return Response({"motivo": "perfil", "papel": usuario.papel}, status=status.HTTP_400_BAD_REQUEST)
+
+        iniciar_sessao(request, usuario)
         return Response(conta_ui(usuario))
 
 
+class LogoutView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        encerrar_sessao(request)
+        return Response({"detail": "Sessão encerrada com sucesso."})
+
+
 class ContasView(APIView):
+    permission_classes = [AllowAny]
+
     def post(self, request):
         email = str(request.data.get("email") or "").strip().lower()
         papel = request.data.get("role")
         senha = str(request.data.get("password") or "")
+        usuario_atual = obter_usuario(request)
+        existe_admin = Usuario.objects.filter(papel=PapelUsuario.ADMIN).exists()
+
+        if usuario_atual is None:
+            if existe_admin or papel != PapelUsuario.ADMIN:
+                return Response(
+                    {"detail": "É necessário estar autenticado como administrador."},
+                    status=status.HTTP_401_UNAUTHORIZED,
+                )
+        elif usuario_atual.papel != PapelUsuario.ADMIN:
+            return Response(
+                {"detail": "Apenas o administrador pode gerenciar contas."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         if papel not in PapelUsuario.values or not email or not senha:
             return Response({"detail": "Preencha e-mail, senha e perfil."}, status=status.HTTP_400_BAD_REQUEST)
-        if papel == PapelUsuario.ADMIN and Usuario.objects.filter(papel=PapelUsuario.ADMIN).exists():
+        if papel == PapelUsuario.ADMIN and existe_admin:
             return Response({"detail": "Já existe um administrador."}, status=status.HTTP_409_CONFLICT)
 
         criado: dict = {}
@@ -333,38 +414,155 @@ class ContasView(APIView):
             usuario = Usuario.objects.create(email=email, senha_hash=make_password(senha), papel=papel)
             if papel == PapelUsuario.PROFESSOR:
                 Professor.objects.create(usuario=usuario, matricula=f"PROF{usuario.id:04d}")
+            criado["usuario"] = usuario
             criado["conta"] = conta_ui(usuario)
 
-        resposta = _executar(criar)
+        resposta = _executar(criar, usuario_atual)
         if resposta.status_code == 200:
+            if usuario_atual is None:
+                iniciar_sessao(request, criado["usuario"])
+                resposta = Response(estado_completo(criado["usuario"]))
             resposta.data["conta"] = criado["conta"]
         return resposta
 
     def delete(self, request, conta_id: int):
-        return _executar(lambda: remover_conta(Usuario.objects.get(pk=conta_id)))
+        usuario_atual = obter_usuario(request)
+        if usuario_atual is None:
+            return Response(
+                {"detail": "É necessário estar autenticado como administrador."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+        if usuario_atual.papel != PapelUsuario.ADMIN:
+            return Response(
+                {"detail": "Apenas o administrador pode gerenciar contas."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if conta_id == usuario_atual.id:
+            return Response(
+                {"detail": "Não é possível remover o próprio acesso de administrador."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return _executar(lambda: remover_conta(Usuario.objects.get(pk=conta_id)), usuario_atual)
+
+
+def _verificar_permissao_secao(usuario: Usuario, section: str) -> Response | None:
+    """Valida se o papel do usuário pode alterar registros da seção informada."""
+    if section not in SALVAR:
+        return Response({"detail": "Tipo de registro desconhecido."}, status=status.HTTP_404_NOT_FOUND)
+    if section == "slots" and usuario.papel not in {PapelUsuario.ADMIN, PapelUsuario.COORDENADOR}:
+        return Response(
+            {"detail": "Apenas administrador ou coordenação podem alterar horários-base."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if section in {"academic", "allocations"} and usuario.papel != PapelUsuario.COORDENADOR:
+        return Response(
+            {"detail": "Apenas a coordenação pode gerenciar estes cadastros."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if section == "availability" and usuario.papel != PapelUsuario.PROFESSOR:
+        return Response(
+            {"detail": "Apenas o próprio professor pode alterar sua disponibilidade."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    return None
+
+
+def _verificar_dono_disponibilidade(row_id: str, usuario: Usuario, dados: dict | None = None) -> Response | None:
+    """Garante que o professor autenticado só altere ou remova a própria disponibilidade."""
+    try:
+        disp = Disponibilidade.objects.select_related("professor__usuario").get(pk=_id_numerico(row_id))
+    except ErroDominio as erro:
+        return Response({"detail": str(erro)}, status=status.HTTP_400_BAD_REQUEST)
+    except Disponibilidade.DoesNotExist:
+        return Response({"detail": "Registro não encontrado."}, status=status.HTTP_404_NOT_FOUND)
+    if disp.professor.usuario_id != usuario.id:
+        return Response(
+            {"detail": "Você só pode alterar ou remover a sua própria disponibilidade."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if dados is not None:
+        email_req = str(dados.get("email") or "").strip().lower()
+        if email_req and email_req != usuario.email.lower():
+            return Response(
+                {"detail": "Você só pode alterar a sua própria disponibilidade."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        dados["email"] = usuario.email
+    return None
 
 
 class RegistrosView(APIView):
+    permission_classes = [EstaAutenticado]
+
     def post(self, request, section: str):
-        if section not in SALVAR:
-            return Response({"detail": "Tipo de registro desconhecido."}, status=status.HTTP_404_NOT_FOUND)
-        return _executar(lambda: SALVAR[section](request.data, None))
+        usuario = obter_usuario(request)
+        negado = _verificar_permissao_secao(usuario, section)
+        if negado is not None:
+            return negado
+
+        dados = dict(request.data)
+        if section == "availability":
+            email_req = str(dados.get("email") or "").strip().lower()
+            if email_req and email_req != usuario.email.lower():
+                return Response(
+                    {"detail": "Você só pode cadastrar a sua própria disponibilidade."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            dados["email"] = usuario.email
+
+        return _executar(lambda: SALVAR[section](dados, None), usuario)
 
     def put(self, request, section: str, row_id: str):
-        if section not in SALVAR:
-            return Response({"detail": "Tipo de registro desconhecido."}, status=status.HTTP_404_NOT_FOUND)
-        return _executar(lambda: SALVAR[section](request.data, row_id))
+        usuario = obter_usuario(request)
+        negado = _verificar_permissao_secao(usuario, section)
+        if negado is not None:
+            return negado
+
+        dados = dict(request.data)
+        if section == "availability":
+            negado_dono = _verificar_dono_disponibilidade(row_id, usuario, dados)
+            if negado_dono is not None:
+                return negado_dono
+
+        return _executar(lambda: SALVAR[section](dados, row_id), usuario)
 
     def delete(self, request, section: str, row_id: str):
-        return _executar(lambda: remover(section, row_id))
+        usuario = obter_usuario(request)
+        negado = _verificar_permissao_secao(usuario, section)
+        if negado is not None:
+            return negado
+
+        if section == "availability":
+            negado_dono = _verificar_dono_disponibilidade(row_id, usuario)
+            if negado_dono is not None:
+                return negado_dono
+
+        return _executar(lambda: remover(section, row_id), usuario)
 
 
 class DisponibilidadeProfessorView(APIView):
     """Substitui, de uma vez, os horários disponíveis de um professor no período ativo."""
 
+    permission_classes = [EstaAutenticado]
+
     def put(self, request):
+        usuario = obter_usuario(request)
+        if usuario.papel != PapelUsuario.PROFESSOR:
+            return Response(
+                {"detail": "Apenas o próprio professor pode alterar sua disponibilidade."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        email_req = str(request.data.get("email") or "").strip().lower()
+        if email_req and email_req != usuario.email.lower():
+            return Response(
+                {"detail": "Você só pode alterar a sua própria disponibilidade."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         def substituir():
-            prof = _professor_por_email(request.data.get("email"))
+            prof = Professor.objects.select_related("usuario").filter(usuario=usuario).first()
+            if prof is None:
+                raise ErroDominio("Professor não encontrado.")
             periodo = periodo_ativo()
             desejados = {_id_numerico(s) for s in request.data.get("slotIds") or []}
             existentes = Disponibilidade.objects.filter(professor=prof, periodo_letivo=periodo)
@@ -374,4 +572,4 @@ class DisponibilidadeProfessorView(APIView):
                 Disponibilidade(professor=prof, slot_id=s, periodo_letivo=periodo) for s in desejados - atuais
             )
 
-        return _executar(substituir)
+        return _executar(substituir, usuario)

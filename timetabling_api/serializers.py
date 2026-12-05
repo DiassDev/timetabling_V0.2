@@ -160,9 +160,25 @@ class ExecucaoGeracaoSerializer(serializers.ModelSerializer):
         ]
 
     def get_grade(self, obj: ExecucaoGeracao) -> list[dict]:
-        if isinstance(obj.parametros, dict) and isinstance(obj.parametros.get("grade"), list):
-            return obj.parametros["grade"]
-        return []
+        if not (isinstance(obj.parametros, dict) and isinstance(obj.parametros.get("grade"), list)):
+            return []
+        grade = obj.parametros["grade"]
+        request = self.context.get("request")
+        usuario = getattr(getattr(request, "user", None), "usuario", None) or getattr(request, "user", None)
+        if getattr(usuario, "papel", None) == "PROFESSOR":
+            email = usuario.email.lower()
+            return [g for g in grade if str(g.get("professorEmail") or "").lower() == email]
+        return grade
+
+    def to_representation(self, instance: ExecucaoGeracao) -> dict:
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        usuario = getattr(getattr(request, "user", None), "usuario", None) or getattr(request, "user", None)
+        if getattr(usuario, "papel", None) == "PROFESSOR":
+            prof = Professor.objects.filter(usuario=usuario).first()
+            prof_id = prof.id if prof else None
+            data["aulas_agendadas"] = [a for a in data["aulas_agendadas"] if a.get("professor") == prof_id]
+        return data
 
     def get_metricas(self, obj: ExecucaoGeracao) -> dict | None:
         if isinstance(obj.parametros, dict) and isinstance(obj.parametros.get("metricas"), dict):

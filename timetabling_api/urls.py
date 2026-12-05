@@ -42,8 +42,10 @@ router.register("aulas-agendadas", AulaAgendadaViewSet)
 router.register("diagnosticos", DiagnosticoInviabilidadeViewSet)
 
 urlpatterns = [
+    path("ui/sessao/", ui.SessaoView.as_view()),
     path("ui/estado/", ui.EstadoView.as_view()),
     path("ui/login/", ui.LoginView.as_view()),
+    path("ui/logout/", ui.LogoutView.as_view()),
     path("ui/contas/", ui.ContasView.as_view()),
     path("ui/contas/<int:conta_id>/", ui.ContasView.as_view()),
     path("ui/disponibilidade/", ui.DisponibilidadeProfessorView.as_view()),

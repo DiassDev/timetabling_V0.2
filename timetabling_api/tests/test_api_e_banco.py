@@ -2,6 +2,7 @@
 
 from datetime import date, time
 
+from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection
 from django.test import TestCase
@@ -67,12 +68,12 @@ class TestApiRestTimetabling(APITestCase):
     def setUp(self) -> None:
         self.admin = Usuario.objects.create(
             email="coord@escola.com",
-            senha_hash="hash",
+            senha_hash=make_password("senha123"),
             papel=PapelUsuario.COORDENADOR,
         )
         self.u_prof = Usuario.objects.create(
             email="ana@escola.com",
-            senha_hash="hash",
+            senha_hash=make_password("senha123"),
             papel=PapelUsuario.PROFESSOR,
         )
         self.prof = Professor.objects.create(usuario=self.u_prof, matricula="PROF01")
@@ -95,6 +96,12 @@ class TestApiRestTimetabling(APITestCase):
         pa2 = PeriodoAula.objects.create(turno=Turno.MANHA, ordem=2, hora_inicio=time(7, 50), duracao_min=50)
         self.s1 = Slot.objects.create(periodo_aula=pa1, dia_semana="SEG")
         self.s2 = Slot.objects.create(periodo_aula=pa2, dia_semana="SEG")
+        resp_login = self.client.post(
+            "/api/ui/login/",
+            {"email": "coord@escola.com", "password": "senha123", "role": PapelUsuario.COORDENADOR},
+            format="json",
+        )
+        self.assertEqual(resp_login.status_code, status.HTTP_200_OK)
 
     def test_crud_e_geracao_com_sucesso(self) -> None:
         Disponibilidade.objects.create(professor=self.prof, slot=self.s1, periodo_letivo=self.periodo)
