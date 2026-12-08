@@ -74,6 +74,19 @@ export type DiagnosticItem = {
   mensagem: string
 }
 
+export type ToastType = 'success' | 'error' | 'info'
+
+export type ToastState = {
+  message: string
+  type: ToastType
+} | null
+
+export type AcademicTab = 'Curso' | 'Turma' | 'Disciplina'
+
+export type ScheduleViewMode = 'turma' | 'professor'
+
+export type ExportFormat = 'turmas' | 'professores'
+
 export type GenerationResult = {
   id?: number
   status: 'CONCLUIDA' | 'FALHA'

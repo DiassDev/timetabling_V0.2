@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { Account, Data, Role, Row, Screen } from './types'
+import { lessonColors, weekDays } from './constants'
+import type { Account, Data, Role, Row, ScheduledLesson, Screen } from './types'
 
 export const id = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 
@@ -8,6 +9,63 @@ export function toMinutes(value: string) {
     .split(':')
     .map(Number)
   return h * 60 + m
+}
+
+export function formatEndTime(start: string, duration: string | number): string {
+  const total = toMinutes(start) + Number(duration || 50)
+  const clamped = ((total % 1440) + 1440) % 1440
+  const hh = String(Math.floor(clamped / 60)).padStart(2, '0')
+  const mm = String(clamped % 60).padStart(2, '0')
+  return `${hh}:${mm}`
+}
+
+export function getActiveDays(
+  slots: Row[],
+  lessons: ScheduledLesson[] = []
+): string[] {
+  const hasSaturday =
+    slots.some(s => s.dia === 'Sábado') || lessons.some(l => l.dia === 'Sábado')
+  return hasSaturday ? weekDays : weekDays.slice(0, 5)
+}
+
+export function getSubjectColorClass(subject: string): string {
+  let hash = 0
+  for (let i = 0; i < subject.length; i++) {
+    hash = (hash * 31 + subject.charCodeAt(i)) >>> 0
+  }
+  return lessonColors[hash % lessonColors.length]
+}
+
+export function getTeacherShiftStats(
+  data: Data,
+  professorEmail: string,
+  turno: string,
+  excludeAllocationId?: string
+): { availableSlots: number; allocatedLessons: number } {
+  const shiftSlotIds = new Set(
+    data.slots.filter(s => s.turno === turno).map(s => s.id)
+  )
+  const availableSlots = data.availability.filter(
+    av =>
+      av.email.toLowerCase() === professorEmail.toLowerCase() &&
+      shiftSlotIds.has(av.slotId)
+  ).length
+
+  const shiftClassIds = new Set(
+    data.academic
+      .filter(a => a.tipo === 'Turma' && a.turno === turno)
+      .map(a => a.id)
+  )
+  const allocatedLessons = data.allocations
+    .filter(
+      al =>
+        al.id !== excludeAllocationId &&
+        al.professor.toLowerCase() === professorEmail.toLowerCase() &&
+        shiftClassIds.has(al.turma)
+    )
+    .reduce((acc, al) => acc + Number(al.aulas || 0), 0)
+
+  return { availableSlots, allocatedLessons }
 }
 
 export const sectionFor = (s: Screen): keyof Data | undefined =>
@@ -69,26 +127,28 @@ export function emptyText(s: Screen) {
 
 export function screenDescription(s: Screen, role: Role) {
   if (s === 'Visão geral') {
-    return 'Acompanhe os próximos passos da organização escolar.'
+    return 'Resumo do período letivo, andamento dos cadastros e resultado da última geração.'
   }
   if (s === 'Horários') {
-    return 'Consulte as aulas organizadas por dia e horário.'
+    return role === 'PROFESSOR'
+      ? 'Consulte sua grade semanal de aulas organizada por dia e horário.'
+      : 'Visualize a grade por turma ou por professor, filtre por turno e exporte planilhas.'
   }
   if (s === 'Alocações') {
-    return 'Defina o horário, matéria, professor e turma de cada aula.'
+    return 'Defina professor, disciplina, turma e aulas por semana antes de gerar a grade.'
   }
   if (s === 'Disponibilidade') {
     return role === 'PROFESSOR'
-      ? 'Informe os dias e horários em que pode dar aulas.'
-      : 'Consulte os horários disponíveis dos professores.'
+      ? 'Marque na grade semanal os horários em que você pode lecionar.'
+      : 'Consulte a disponibilidade declarada por cada professor nos turnos ativos.'
   }
   if (s === 'Slots de horário') {
-    return 'Defina os horários-base das aulas por dia e turno.'
+    return 'Configure dias ativos, horário de início e duração dos tempos de aula.'
   }
   if (s === 'Usuários') {
-    return 'Gerencie quem pode acessar os horários da escola.'
+    return 'Gerencie as contas de coordenadores e professores da instituição.'
   }
-  return 'Mantenha cursos, turmas e matérias organizados.'
+  return 'Organize cursos, turmas e disciplinas em abas dedicadas.'
 }
 
 export function useStoredState<T>(

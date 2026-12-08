@@ -25,13 +25,25 @@ export const weekDays = [
   'Sábado',
 ]
 
+export const turns = ['Manhã', 'Tarde', 'Noite'] as const
+
+export const lessonColors = [
+  'blue',
+  'peach',
+  'green',
+  'purple',
+  'amber',
+  'teal',
+  'rose',
+  'indigo',
+] as const
+
 export const screens: Record<Role, Array<[Screen, LucideIcon]>> = {
   ADMIN: [
     ['Visão geral', LayoutDashboard],
     ['Horários', CalendarDays],
-    ['Estrutura acadêmica', GraduationCap],
-    ['Usuários', Users],
     ['Slots de horário', Settings2],
+    ['Usuários', Users],
   ],
   COORDENADOR: [
     ['Visão geral', LayoutDashboard],

@@ -1,9 +1,12 @@
 import {
   Activity,
+  AlertTriangle,
   BookOpen,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronRight,
+  Circle,
   Clock3,
   GraduationCap,
   Settings2,
@@ -44,37 +47,42 @@ export function Dashboard({
       ? [
           [
             'Slots de horário',
-            'Defina os dias e os horários das aulas.',
+            'Defina os dias ativos e os horários das aulas.',
             'Slots de horário',
             Settings2,
           ],
           [
-            'Estrutura acadêmica',
-            'Cadastre cursos, turmas e matérias.',
-            'Estrutura acadêmica',
-            GraduationCap,
+            'Usuários',
+            'Cadastre coordenadores e professores da escola.',
+            'Usuários',
+            Users,
           ],
-          ['Usuários', 'Gerencie os acessos da escola.', 'Usuários', Users],
+          [
+            'Horários',
+            'Consulte e exporte a grade semanal da escola.',
+            'Horários',
+            CalendarDays,
+          ],
         ]
       : role === 'COORDENADOR'
         ? [
             [
+              'Estrutura acadêmica',
+              'Gerencie cursos, turmas e disciplinas.',
+              'Estrutura acadêmica',
+              GraduationCap,
+            ],
+            [
               'Alocações',
-              'Escolha horário, matéria, professor e turma.',
+              'Defina professor, disciplina, turma e carga semanal.',
               'Alocações',
               BookOpen,
             ],
             [
               'Disponibilidade',
-              'Confira os horários disponíveis da equipe.',
+              'Confira os horários disponíveis da equipe docente.',
               'Disponibilidade',
               Clock3,
-            ],
-            [
-              'Horários',
-              'Consulte as aulas organizadas na semana.',
-              'Horários',
-              CalendarDays,
             ],
           ]
         : [
@@ -96,6 +104,44 @@ export function Dashboard({
   const falhou = generationResult?.status === 'FALHA'
   const concluida = generationResult?.status === 'CONCLUIDA'
 
+  const coursesCount = data.academic.filter(a => a.tipo === 'Curso').length
+  const classesCount = data.academic.filter(a => a.tipo === 'Turma').length
+  const subjectsCount = data.academic.filter(
+    a => a.tipo === 'Disciplina'
+  ).length
+  const totalWeeklyLessons = data.allocations.reduce(
+    (acc, a) => acc + Number(a.aulas || 0),
+    0
+  )
+
+  const checklist: { label: string; done: boolean; target: Screen }[] = [
+    {
+      label: `Horários-base configurados (${data.slots.length})`,
+      done: data.slots.length > 0,
+      target: 'Slots de horário',
+    },
+    {
+      label: `Estrutura acadêmica (${coursesCount} cursos, ${classesCount} turmas, ${subjectsCount} disciplinas)`,
+      done: coursesCount > 0 && classesCount > 0 && subjectsCount > 0,
+      target: role === 'ADMIN' ? 'Horários' : 'Estrutura acadêmica',
+    },
+    {
+      label: `Disponibilidade dos professores (${data.availability.length} marcações)`,
+      done: data.availability.length > 0,
+      target: role === 'ADMIN' ? 'Usuários' : 'Disponibilidade',
+    },
+    {
+      label: `Alocações cadastradas (${data.allocations.length} · ${totalWeeklyLessons} aulas/sem)`,
+      done: data.allocations.length > 0,
+      target: role === 'ADMIN' ? 'Horários' : 'Alocações',
+    },
+    {
+      label: 'Grade semanal gerada sem conflitos',
+      done: Boolean(concluida),
+      target: 'Horários',
+    },
+  ]
+
   return (
     <>
       <section className="stats">
@@ -107,7 +153,7 @@ export function Dashboard({
             Alocações
             <strong>
               {data.allocations.length}
-              <small> registradas</small>
+              <small> ({totalWeeklyLessons} aulas/sem)</small>
             </strong>
           </span>
           <b className="good">
@@ -115,8 +161,8 @@ export function Dashboard({
             {concluida
               ? `${generationResult.grade.length} aulas geradas`
               : data.allocations.length
-                ? 'Em andamento'
-                : 'Comece aqui'}
+                ? 'Prontas para gerar'
+                : 'Aguardando cadastro'}
           </b>
         </article>
 
@@ -132,7 +178,7 @@ export function Dashboard({
             </strong>
           </span>
           <b className="avatars">
-            {role === 'ADMIN' ? 'Equipe' : labels[role]}
+            {role === 'ADMIN' ? 'Equipe ativa' : labels[role]}
           </b>
         </article>
 
@@ -144,7 +190,7 @@ export function Dashboard({
             Horários-base
             <strong>
               {data.slots.length}
-              <small> cadastrados</small>
+              <small> tempos ativos</small>
             </strong>
           </span>
           <b className="ok">
@@ -158,24 +204,26 @@ export function Dashboard({
           <div className="welcome-art">
             <Sparkles size={25} />
           </div>
-          <p>MOTOR DE OTIMIZAÇÃO (AG + SA)</p>
-          <h2>Organize a rotina da escola com clareza.</h2>
+          <p>GERAÇÃO AUTOMÁTICA DE HORÁRIOS</p>
+          <h2>Organize a grade da escola sem conflitos.</h2>
           <span>
-            Gere a grade automaticamente respeitando disponibilidade docente e
-            minimizando janelas vagas.
+            Distribua as aulas automaticamente respeitando a disponibilidade dos
+            professores e reduzindo janelas vagas para turmas e docentes.
           </span>
           <div className="actions" style={{ marginTop: 15 }}>
             {role !== 'PROFESSOR' && (
               <button
+                type="button"
                 className="btn primary"
                 onClick={onGenerateSchedule}
                 disabled={isGenerating}
               >
                 <Sparkles size={15} />
-                {isGenerating ? 'Gerando...' : 'Gerar grade de horários'}
+                {isGenerating ? 'Gerando grade...' : 'Gerar grade de horários'}
               </button>
             )}
             <button
+              type="button"
               className="btn secondary"
               onClick={() =>
                 onNavigate(
@@ -187,7 +235,12 @@ export function Dashboard({
                 )
               }
             >
-              Cadastros <ChevronRight size={15} />
+              {role === 'ADMIN'
+                ? 'Configurar horários'
+                : role === 'PROFESSOR'
+                  ? 'Minha disponibilidade'
+                  : 'Estrutura acadêmica'}{' '}
+              <ChevronRight size={15} />
             </button>
           </div>
         </section>
@@ -196,6 +249,7 @@ export function Dashboard({
           <h2>Acesso rápido</h2>
           {items.map(([label, sub, target, Icon]) => (
             <button
+              type="button"
               className="quick-item"
               key={label}
               onClick={() => onNavigate(target)}
@@ -213,65 +267,59 @@ export function Dashboard({
         </section>
       </div>
 
+      {role !== 'PROFESSOR' && (
+        <section className="checklist-card">
+          <div className="checklist-head">
+            <strong>Etapas de organização do período</strong>
+            <span>
+              {checklist.filter(c => c.done).length} de {checklist.length}{' '}
+              concluídas
+            </span>
+          </div>
+          <div className="checklist-items">
+            {checklist.map(step => (
+              <button
+                type="button"
+                key={step.label}
+                className={'checklist-item ' + (step.done ? 'done' : '')}
+                onClick={() => onNavigate(step.target)}
+              >
+                {step.done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                <span>{step.label}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {generationResult && (
-        <section
-          className="insight"
-          style={
-            falhou
-              ? {
-                  background: '#fff2f3',
-                  borderColor: '#f4dfe1',
-                  color: '#b64c5b',
-                }
-              : undefined
-          }
-        >
+        <section className={'insight ' + (falhou ? 'insight-error' : '')}>
           <div>
             <strong>
+              {falhou && (
+                <AlertTriangle
+                  size={15}
+                  style={{ verticalAlign: 'middle', marginRight: 6 }}
+                />
+              )}
               {concluida
                 ? `Última geração concluída · ${generationResult.grade.length} aulas distribuídas sem conflitos`
-                : 'Inviabilidade detectada na geração da grade'}
+                : 'Não foi possível concluir a geração da grade'}
             </strong>
             <p>
               {concluida && metricas
-                ? `Violações fortes: ${metricas.violacoes_fortes} · Janelas (professor: ${metricas.janelas_professor}, turma: ${metricas.janelas_turma}) · Tempo: ${metricas.tempo_execucao_segundos}s`
+                ? `Conflitos de horário: ${metricas.violacoes_fortes} · Janelas vagas (professor: ${metricas.janelas_professor}, turma: ${metricas.janelas_turma}) · Tempo: ${metricas.tempo_execucao_segundos}s`
                 : generationResult.diagnosticos
                     .map(d => d.mensagem)
-                    .join(' | ') ||
-                  'Ajuste os cadastros e tente gerar novamente.'}
+                    .join(' · ') ||
+                  'Ajuste os cadastros de disponibilidade ou alocações e tente novamente.'}
             </p>
           </div>
-          <button onClick={() => onNavigate('Horários')}>
+          <button type="button" onClick={() => onNavigate('Horários')}>
             Ver grade <ChevronRight size={14} />
           </button>
         </section>
       )}
-
-      <section className="next-card">
-        <div>
-          <strong>Próximos passos</strong>
-          <p>
-            {role === 'ADMIN'
-              ? 'Defina os horários-base e cadastre os acessos da equipe.'
-              : role === 'COORDENADOR'
-                ? 'Confira as turmas, cadastre as alocações e acione a geração da grade.'
-                : 'Informe sua disponibilidade para ajudar na organização.'}
-          </p>
-        </div>
-        <button
-          onClick={() =>
-            onNavigate(
-              role === 'ADMIN'
-                ? 'Slots de horário'
-                : role === 'COORDENADOR'
-                  ? 'Alocações'
-                  : 'Disponibilidade'
-            )
-          }
-        >
-          Abrir <ChevronRight size={14} />
-        </button>
-      </section>
     </>
   )
 }

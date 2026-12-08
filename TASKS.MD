@@ -113,3 +113,21 @@ Varra o sistema, conferindo se o software cumpre todos os requisitos estabelecid
 ### Task - Documentação design systems ( Done )
 
 Vamos documentar o design system ui de todo o frontend em style.css, organize o código já existente conforme as boas práticas de CSS3. Armazene o design system inteiro em uma classe :root, de onde todos os elementos de design compartilhados deverão ser herdados.
+
+### Task - verifique o porque a api retorna 401/UNATHORIZED ( Done )
+
+Vamos varrer as regras de api e entender o porque ao iniciar a api, referenciar a url no navegador me retorna 401. Documente detalhadamente as regras de api em um documento que deve ser criado em docs com o nome: API_RULES.MD
+
+### Task - Acesso facilitado no frontend para usuários registrados no banco ( Done )
+
+- Adicionada a seção **Acesso rápido (usuários cadastrados)** na tela de login (`frontend/src/components/auth/Login.tsx`) com três botões de entrada direta em um clique, utilizando usuários já registrados no banco (`db.sqlite3` / `seed_teste.py`):
+  - **Administrador:** `admin@institutofarol.edu.br` (papel `ADMIN`)
+  - **Coordenador:** `coordenacao@institutofarol.edu.br` (papel `COORDENADOR`)
+  - **Professor:** `ana.silva@institutofarol.edu.br` (papel `PROFESSOR`)
+- Ao clicar em qualquer botão, `handleQuickLogin` sincroniza o perfil selecionado, envia as credenciais diretamente para `onLogin` (`POST /api/ui/login/`), cria a sessão autenticada no servidor Django e carrega o estado completo da aplicação, exibindo estado de carregamento (`Entrando...`) e bloqueando cliques duplicados durante a requisição.
+- Adicionados os estilos `.login-quick-access`, `.login-quick-buttons` e `.login-quick-btn` em `frontend/src/styles.css` seguindo os tokens `:root` do design system.
+- Verificado build de produção do frontend (`npm --prefix frontend run build`) sem erros e validada a autenticação (`HTTP 200`) dos três usuários no endpoint `/api/ui/login/`.
+
+### Task - Refatoração frontend ( Done )
+
+Vamos refatorar o frontend para refletir a conformidade dos requisitos, assegurando uma interface que respeite as principais normas de UI/UX e as heurísticas de Nielsen, com base na interface do software PowerCubus.

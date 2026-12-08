@@ -1,172 +1,130 @@
+import { useMemo, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
-import type { Account, Data, Role, Row, Screen } from '../shared/types'
-import {
-  emptyHeading,
-  emptyText,
-  resolveAcademicName,
-  resolveProfessorName,
-} from '../shared/utils'
+import { turns } from '../shared/constants'
+import type { Role, Row } from '../shared/types'
+import { formatEndTime } from '../shared/utils'
 import { EmptyState } from '../ui/EmptyState'
 
 type RecordsTableProps = {
-  screen: Screen
   rows: Row[]
-  data: Data
-  accounts: Account[]
   role: Role
+  onCreate: () => void
   onEdit: (row: Row) => void
   onDelete: (row: Row) => void
-  onAvailabilityCreate: () => void
 }
 
 export function RecordsTable({
-  screen,
   rows,
-  data,
-  accounts,
   role,
+  onCreate,
   onEdit,
   onDelete,
-  onAvailabilityCreate,
 }: RecordsTableProps) {
-  const section =
-    screen === 'Alocações'
-      ? 'allocations'
-      : screen === 'Disponibilidade'
-        ? 'availability'
-        : screen === 'Estrutura acadêmica'
-          ? 'academic'
-          : 'slots'
+  const [turnFilter, setTurnFilter] = useState<string>('Todos')
 
-  const headers =
-    section === 'allocations'
-      ? ['Horário', 'Matéria', 'Professor', 'Turma', 'Aulas / semana']
-      : section === 'availability'
-        ? ['Professor', 'Horário disponível']
-        : section === 'academic'
-          ? ['Tipo', 'Nome', 'Detalhes']
-          : ['Dia', 'Turno', 'Início', 'Duração']
+  const filtered = useMemo(() => {
+    const list =
+      turnFilter === 'Todos' ? rows : rows.filter(r => r.turno === turnFilter)
+    return [...list].sort((a, b) =>
+      `${a.dia}-${a.inicio}`.localeCompare(`${b.dia}-${b.inicio}`)
+    )
+  }, [rows, turnFilter])
 
-  const value = (r: Row, key: string) => {
-    if (key === 'slotId') {
-      if (!r.slotId) return 'Automático (gerador)'
-      const slot = data.slots.find(s => s.id === r.slotId)
-      return slot
-        ? `${slot.dia} · ${slot.inicio} (${slot.turno})`
-        : 'Horário removido'
-    }
-    if (section === 'allocations' && key === 'materia') {
-      return resolveAcademicName(data, r.materia)
-    }
-    if (section === 'allocations' && key === 'turma') {
-      return resolveAcademicName(data, r.turma)
-    }
-    if (section === 'allocations' && key === 'professor') {
-      return resolveProfessorName(accounts, r.professor)
-    }
-    if (section === 'academic' && key === 'detalhes' && r.turno) {
-      return r.detalhes ? `${r.detalhes} (${r.turno})` : r.turno
-    }
-    return r[key] || '—'
-  }
+  const activeDaysCount = useMemo(
+    () => new Set(rows.map(r => r.dia)).size,
+    [rows]
+  )
 
-  const canEdit = section !== 'slots' || role !== 'PROFESSOR'
+  const canEdit = role !== 'PROFESSOR'
 
   return (
     <section className="table-panel">
       <div className="table-title">
         <div>
-          <h2>
-            {screen === 'Alocações'
-              ? 'Aulas cadastradas'
-              : screen === 'Disponibilidade'
-                ? 'Horários disponíveis'
-                : screen === 'Estrutura acadêmica'
-                  ? 'Cursos, turmas e matérias'
-                  : 'Horários-base'}
-          </h2>
+          <h2>Horários-base da escola</h2>
           <p>
-            {screen === 'Alocações'
-              ? 'Defina matéria, professor, turma e carga semanal para o motor distribuir os horários.'
-              : screen === 'Disponibilidade'
-                ? 'Os professores informam quando podem dar aulas.'
-                : screen === 'Slots de horário'
-                  ? 'Estes horários são definidos pela administração e coordenação.'
-                  : 'Informações usadas para montar e consultar a grade.'}
+            Defina os dias ativos, horário de início e duração de cada tempo de
+            aula sem sobreposição.
           </p>
         </div>
-        {screen === 'Disponibilidade' && role === 'PROFESSOR' && (
-          <button className="btn primary" onClick={onAvailabilityCreate}>
-            <Plus size={14} />
-            Adicionar horário
+        {canEdit && (
+          <button type="button" className="btn primary" onClick={onCreate}>
+            <Plus size={15} />
+            Novo slot
           </button>
         )}
+      </div>
+
+      <div className="filter-bar">
+        <div className="seg" role="group" aria-label="Filtrar por turno">
+          {['Todos', ...turns].map(t => (
+            <button
+              key={t}
+              type="button"
+              className={turnFilter === t ? 'on' : ''}
+              onClick={() => setTurnFilter(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+
+        <span className="pill-info">
+          <b>{filtered.length}</b> horários · <b>{activeDaysCount}</b> dias
+          ativos
+        </span>
       </div>
 
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
-              {headers.map(h => (
-                <th key={h}>{h}</th>
-              ))}
+              <th>Dia da semana</th>
+              <th>Turno</th>
+              <th>Horário</th>
+              <th>Duração</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {rows.map(row => (
+            {filtered.map(row => (
               <tr key={row.id}>
-                {headers.map((h, i) => {
-                  const keys =
-                    section === 'allocations'
-                      ? ['slotId', 'materia', 'professor', 'turma', 'aulas']
-                      : section === 'availability'
-                        ? ['email', 'slotId']
-                        : section === 'academic'
-                          ? ['tipo', 'nome', 'detalhes']
-                          : ['dia', 'turno', 'inicio', 'duracao']
-                  let v = value(row, keys[i])
-                  if (section === 'availability' && keys[i] === 'email') {
-                    v = resolveProfessorName(accounts, v)
-                  }
-                  return <td key={h}>{v}</td>
-                })}
+                <td>
+                  <strong>{row.dia}</strong>
+                </td>
+                <td>
+                  <span
+                    className={`shift-badge ${row.turno?.toLowerCase() || ''}`}
+                  >
+                    {row.turno}
+                  </span>
+                </td>
+                <td>
+                  <b>{row.inicio}</b> – {formatEndTime(row.inicio, row.duracao)}
+                </td>
+                <td>{row.duracao} min</td>
                 <td className="row-controls">
-                  {canEdit && role !== 'PROFESSOR' && (
-                    <button
-                      className="icon"
-                      title="Editar"
-                      onClick={() => onEdit(row)}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  )}
-                  {section === 'availability' && role === 'PROFESSOR' && (
-                    <button
-                      className="icon"
-                      title="Editar"
-                      onClick={() => onEdit(row)}
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  )}
-                  {canEdit && role !== 'PROFESSOR' && (
-                    <button
-                      className="icon danger"
-                      title="Remover"
-                      onClick={() => onDelete(row)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                  {section === 'availability' && role === 'PROFESSOR' && (
-                    <button
-                      className="icon danger"
-                      title="Remover"
-                      onClick={() => onDelete(row)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                  {canEdit && (
+                    <>
+                      <button
+                        type="button"
+                        className="icon"
+                        title="Editar horário"
+                        aria-label={`Editar horário ${row.dia} ${row.inicio}`}
+                        onClick={() => onEdit(row)}
+                      >
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon danger"
+                        title="Remover horário"
+                        aria-label={`Remover horário ${row.dia} ${row.inicio}`}
+                        onClick={() => onDelete(row)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
                   )}
                 </td>
               </tr>
@@ -175,18 +133,12 @@ export function RecordsTable({
         </table>
       </div>
 
-      {rows.length === 0 && (
-        <EmptyState title={emptyHeading(screen)} text={emptyText(screen)} />
+      {filtered.length === 0 && (
+        <EmptyState
+          title="Nenhum horário-base cadastrado"
+          text="Cadastre os horários em que as aulas acontecem para liberar disponibilidade e geração."
+        />
       )}
-
-      <div className="table-foot">
-        {rows.length} {rows.length === 1 ? 'registro' : 'registros'}
-        <span>
-          {section === 'slots'
-            ? 'Somente a administração e a coordenação podem alterar estes horários.'
-            : ''}
-        </span>
-      </div>
     </section>
   )
 }

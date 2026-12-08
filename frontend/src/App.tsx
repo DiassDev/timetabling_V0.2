@@ -4,17 +4,23 @@ import { Footer } from './components/layout/Footer'
 import { Header } from './components/layout/Header'
 import { PageHeader } from './components/layout/PageHeader'
 import { Sidebar } from './components/layout/Sidebar'
+import { ConfirmModal } from './components/modals/ConfirmModal'
 import { EditorModal } from './components/modals/EditorModal'
+import { HelpModal } from './components/modals/HelpModal'
 import { api, toGenerationResult } from './components/shared/api'
 import type { ServerState } from './components/shared/api'
-import { emptyData, labels } from './components/shared/constants'
+import { emptyData, labels, weekDays } from './components/shared/constants'
 import type {
+  AcademicTab,
   Account,
   Data,
+  ExportFormat,
   GenerationResult,
   Role,
   Row,
   Screen,
+  ToastState,
+  ToastType,
 } from './components/shared/types'
 import {
   id,
@@ -25,17 +31,26 @@ import {
   useStoredState,
 } from './components/shared/utils'
 import { Toast } from './components/ui/Toast'
+import { AcademicStructure } from './components/views/AcademicStructure'
+import { Allocations } from './components/views/Allocations'
 import { Availability } from './components/views/Availability'
 import { Dashboard } from './components/views/Dashboard'
 import { RecordsTable } from './components/views/RecordsTable'
 import { Schedule } from './components/views/Schedule'
 import { UsersManagement } from './components/views/UsersManagement'
 
+type PendingConfirm = {
+  title: string
+  message: string
+  confirmLabel: string
+  action: () => Promise<void>
+}
+
 export default function App() {
-  // Dados vêm do banco via API; apenas a sessão fica guardada no navegador.
   const [accounts, setAccounts] = useState<Account[]>([])
   const [data, setData] = useState<Data>(emptyData)
   const [periodoLetivoId, setPeriodoLetivoId] = useState<number | null>(null)
+  const [periodoLetivoRotulo, setPeriodoLetivoRotulo] = useState('')
   const [generationResult, setGenerationResult] =
     useState<GenerationResult | null>(null)
   const [session, setSession] = useStoredState<Account | null>(
@@ -48,18 +63,23 @@ export default function App() {
 
   const [screen, setScreen] = useState<Screen>('Horários')
   const [screenHistory, setScreenHistory] = useState<Screen[]>([])
-  const [toast, setToast] = useState('')
+  const [toast, setToast] = useState<ToastState>(null)
   const [mobile, setMobile] = useState(false)
   const [editor, setEditor] = useState<Row | null>(null)
+  const [confirmState, setConfirmState] = useState<PendingConfirm | null>(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loginRole, setLoginRole] = useState<Role>('COORDENADOR')
   const [isGenerating, setIsGenerating] = useState(false)
 
-  const notify = (message: string) => {
-    setToast(message)
-    window.setTimeout(() => setToast(''), 3200)
-  }
+  const notify = useCallback((message: string, type: ToastType = 'success') => {
+    setToast({ message, type })
+    window.setTimeout(() => {
+      setToast(curr => (curr?.message === message ? null : curr))
+    }, 3600)
+  }, [])
 
   const applyState = useCallback((state: ServerState) => {
     setAccounts(state.accounts)
@@ -70,6 +90,7 @@ export default function App() {
       availability: state.availability,
     })
     setPeriodoLetivoId(state.periodoLetivoId)
+    setPeriodoLetivoRotulo(state.periodoLetivoRotulo)
     setGenerationResult(state.generation)
   }, [])
 
@@ -80,11 +101,13 @@ export default function App() {
       if (status.authenticated && status.user) {
         applyState(await api.loadState())
         setSession(status.user)
+        setScreen(status.user.role === 'PROFESSOR' ? 'Horários' : 'Visão geral')
       } else {
         setSession(null)
         setAccounts([])
         setData(emptyData)
         setPeriodoLetivoId(null)
+        setPeriodoLetivoRotulo('')
         setGenerationResult(null)
       }
       setLoadError('')
@@ -99,17 +122,16 @@ export default function App() {
     reload()
   }, [reload])
 
-  // Executa uma alteração na API e aplica o estado devolvido pelo servidor.
   const mutate = async (
     action: () => Promise<ServerState>,
     success: string
   ): Promise<boolean> => {
     try {
       applyState(await action())
-      if (success) notify(success)
+      if (success) notify(success, 'success')
       return true
     } catch (err) {
-      notify(err instanceof Error ? err.message : String(err))
+      notify(err instanceof Error ? err.message : String(err), 'error')
       return false
     }
   }
@@ -144,8 +166,8 @@ export default function App() {
       applyState(state)
       setSession(created)
       setNeedsAdminSetup(false)
-      setScreen('Horários')
-      notify('Acesso criado. A grade da escola já está disponível.')
+      setScreen(created.role === 'PROFESSOR' ? 'Horários' : 'Visão geral')
+      notify('Acesso de administrador criado com sucesso.', 'success')
     } catch (err) {
       setLoginError(err instanceof Error ? err.message : String(err))
     }
@@ -161,65 +183,86 @@ export default function App() {
     setAccounts([])
     setData(emptyData)
     setPeriodoLetivoId(null)
+    setPeriodoLetivoRotulo('')
     setGenerationResult(null)
     setScreenHistory([])
     setLoginError('')
     reload()
   }
 
-  const resetAll = async () => {
+  const requestResetAll = () => {
     if (role !== 'ADMIN') return
-    const confirmed = window.confirm(
-      'Isso encerrará a sessão e limpará as informações guardadas neste navegador. Os cadastros do banco de dados serão mantidos. Deseja continuar?'
-    )
-    if (!confirmed) return
-    try {
-      await api.logout()
-    } catch {
-      // Prossegue com a limpeza local
-    }
-    ;[
-      'grade.accounts',
-      'grade.data',
-      'grade.session',
-      'grade.generation',
-      'grade.admin_setup_completed',
-    ].forEach(key => localStorage.removeItem(key))
-    setSession(null)
-    setScreen('Horários')
-    setScreenHistory([])
-    setEditor(null)
-    setSearch('')
-    reload()
-    notify('Navegador limpo. Entre novamente para continuar.')
+    setConfirmState({
+      title: 'Limpar dados do navegador',
+      message:
+        'Isso encerrará sua sessão atual e limpará as preferências salvas neste navegador. Os cadastros do banco de dados serão mantidos.',
+      confirmLabel: 'Limpar e sair',
+      action: async () => {
+        try {
+          await api.logout()
+        } catch {
+          // Prossegue com a limpeza local
+        }
+        ;[
+          'grade.accounts',
+          'grade.data',
+          'grade.session',
+          'grade.generation',
+          'grade.admin_setup_completed',
+        ].forEach(key => localStorage.removeItem(key))
+        setSession(null)
+        setScreen('Horários')
+        setScreenHistory([])
+        setEditor(null)
+        setSearch('')
+        await reload()
+        notify('Navegador limpo. Entre novamente para continuar.', 'info')
+      },
+    })
   }
 
-  const deleteRow = (section: keyof Data, rowId: string) =>
-    mutate(() => api.deleteRow(section, rowId), 'Registro removido.')
+  const requestDeleteRow = (section: keyof Data, row: Row, label: string) => {
+    setConfirmState({
+      title: 'Confirmar remoção',
+      message: `Deseja remover "${label}"? Esta ação não pode ser desfeita.`,
+      confirmLabel: 'Remover',
+      action: async () => {
+        await mutate(() => api.deleteRow(section, row.id), 'Registro removido.')
+      },
+    })
+  }
 
-  const deleteAccount = (accountId: string) =>
-    mutate(() => api.deleteAccount(accountId), 'Acesso removido.')
+  const requestDeleteAccount = (accountId: string) => {
+    const acc = accounts.find(a => a.id === accountId)
+    setConfirmState({
+      title: 'Remover acesso',
+      message: `Deseja remover o acesso de "${acc?.name || acc?.email || 'usuário'}"?`,
+      confirmLabel: 'Remover acesso',
+      action: async () => {
+        await mutate(() => api.deleteAccount(accountId), 'Acesso removido.')
+      },
+    })
+  }
 
-  const ownAvailability =
-    role === 'PROFESSOR'
-      ? data.availability.filter(a => a.email === active?.email)
-      : data.availability
+  const runConfirm = async () => {
+    if (!confirmState || confirmBusy) return
+    setConfirmBusy(true)
+    try {
+      await confirmState.action()
+      setConfirmState(null)
+    } finally {
+      setConfirmBusy(false)
+    }
+  }
 
-  const visibleRows = useMemo(() => {
-    const section = sectionFor(screen)
-    const rows = section
-      ? screen === 'Disponibilidade'
-        ? ownAvailability
-        : data[section]
-      : []
-
+  const visibleSlots = useMemo(() => {
     const term = search.trim().toLowerCase()
     return term
-      ? rows.filter(row =>
+      ? data.slots.filter(row =>
           Object.values(row).some(v => String(v).toLowerCase().includes(term))
         )
-      : rows
-  }, [screen, data, ownAvailability, search])
+      : data.slots
+  }, [data.slots, search])
 
   if (!loaded) {
     return (
@@ -237,7 +280,9 @@ export default function App() {
         <section>
           <h1>Servidor indisponível</h1>
           <p>{loadError}</p>
-          <button onClick={reload}>Tentar novamente</button>
+          <button type="button" onClick={reload}>
+            Tentar novamente
+          </button>
         </section>
       </div>
     )
@@ -255,7 +300,7 @@ export default function App() {
             applyState(await api.loadState())
             setSession(found)
             setNeedsAdminSetup(false)
-            setScreen('Horários')
+            setScreen(found.role === 'PROFESSOR' ? 'Horários' : 'Visão geral')
             setLoginError('')
           } catch (err) {
             const body = (err as Error & {
@@ -285,29 +330,10 @@ export default function App() {
     )
   }
 
-  const addAction =
-    screen === 'Alocações'
-      ? 'Nova alocação'
-      : screen === 'Estrutura acadêmica'
-        ? 'Novo cadastro'
-        : screen === 'Slots de horário'
-          ? 'Novo slot'
-          : ''
-
-  const createNew = () => {
-    if (screen === 'Slots de horário' && role === 'PROFESSOR') {
-      notify(
-        'Somente o administrador e a coordenação podem alterar os horários-base.'
-      )
-      return
-    }
-    setEditor({ id: '' })
-  }
-
   const handleGenerateSchedule = async () => {
     if (isGenerating || role === 'PROFESSOR') return
     if (!periodoLetivoId) {
-      notify('Nenhum período letivo ativo encontrado.')
+      notify('Nenhum período letivo ativo encontrado.', 'error')
       return
     }
     setIsGenerating(true)
@@ -318,7 +344,8 @@ export default function App() {
 
       if (result.status === 'CONCLUIDA') {
         notify(
-          `Grade gerada com sucesso (${result.grade.length} aulas alocadas).`
+          `Grade gerada com sucesso (${result.grade.length} aulas distribuídas).`,
+          'success'
         )
         if (screen !== 'Horários' && screen !== 'Visão geral') {
           go('Horários')
@@ -326,59 +353,83 @@ export default function App() {
       } else {
         notify(
           result.diagnosticos[0]?.mensagem ||
-            'Não foi possível gerar a grade com as restrições atuais.'
+            'Não foi possível gerar a grade com as restrições atuais.',
+          'error'
         )
       }
     } catch (err) {
       notify(
         err instanceof Error
           ? err.message
-          : 'Erro ao comunicar com o motor de geração.'
+          : 'Erro ao comunicar com o servidor de geração.',
+        'error'
       )
     } finally {
       setIsGenerating(false)
     }
   }
 
-  const exportSchedule = () => {
+  const exportSchedule = (format: ExportFormat = 'turmas') => {
     const hasGenerated =
       generationResult?.status === 'CONCLUIDA' &&
       generationResult.grade.length > 0
 
-    const lines = [
-      ['Dia', 'Início', 'Turno', 'Matéria', 'Professor', 'Turma'],
-      ...(hasGenerated
-        ? generationResult.grade
-            .filter(
-              g =>
-                role !== 'PROFESSOR' ||
-                g.professorEmail.toLowerCase() === active.email.toLowerCase()
-            )
-            .map(g => [
-              g.dia,
-              g.inicio,
-              g.turno,
-              g.materia,
-              g.professor,
-              g.turma,
-            ])
-        : (role === 'PROFESSOR'
-            ? data.allocations.filter(a => a.professor === active.email)
-            : data.allocations
-          ).map(a => {
-            const slot = data.slots.find(s => s.id === a.slotId)
-            return [
-              slot?.dia || '',
-              slot?.inicio || '',
-              slot?.turno || '',
-              resolveAcademicName(data, a.materia),
-              resolveProfessorName(accounts, a.professor),
-              resolveAcademicName(data, a.turma),
-            ]
-          })),
-    ]
+    const rawLessons = hasGenerated
+      ? generationResult.grade.filter(
+          g =>
+            role !== 'PROFESSOR' ||
+            g.professorEmail.toLowerCase() === active.email.toLowerCase()
+        )
+      : (role === 'PROFESSOR'
+          ? data.allocations.filter(a => a.professor === active.email)
+          : data.allocations
+        ).map(a => {
+          const slot = data.slots.find(s => s.id === a.slotId)
+          return {
+            dia: slot?.dia || '',
+            inicio: slot?.inicio || '',
+            turno: slot?.turno || '',
+            materia: resolveAcademicName(data, a.materia),
+            professor: resolveProfessorName(accounts, a.professor),
+            turma: resolveAcademicName(data, a.turma),
+            curso: '',
+          }
+        })
 
-    const csv = lines
+    const dayOrder = (dia: string) => {
+      const idx = weekDays.indexOf(dia)
+      return idx === -1 ? 99 : idx
+    }
+
+    const sorted = [...rawLessons].sort((a, b) => {
+      if (format === 'professores') {
+        return (
+          dayOrder(a.dia) - dayOrder(b.dia) ||
+          a.inicio.localeCompare(b.inicio) ||
+          a.professor.localeCompare(b.professor)
+        )
+      }
+      return (
+        a.curso.localeCompare(b.curso) ||
+        a.turno.localeCompare(b.turno) ||
+        a.turma.localeCompare(b.turma) ||
+        dayOrder(a.dia) - dayOrder(b.dia) ||
+        a.inicio.localeCompare(b.inicio)
+      )
+    })
+
+    const header =
+      format === 'professores'
+        ? ['Dia', 'Início', 'Turno', 'Professor', 'Disciplina', 'Turma']
+        : ['Curso', 'Turno', 'Turma', 'Dia', 'Início', 'Disciplina', 'Professor']
+
+    const rows = sorted.map(g =>
+      format === 'professores'
+        ? [g.dia, g.inicio, g.turno, g.professor, g.materia, g.turma]
+        : [g.curso || '—', g.turno, g.turma, g.dia, g.inicio, g.materia, g.professor]
+    )
+
+    const csv = [header, ...rows]
       .map(line =>
         line.map(v => `"${String(v).replaceAll('"', '""')}"`).join(';')
       )
@@ -389,10 +440,18 @@ export default function App() {
     )
     const a = document.createElement('a')
     a.href = url
-    a.download = 'horario-escolar.csv'
+    a.download =
+      format === 'professores'
+        ? 'horario-por-professores.csv'
+        : 'horario-por-turmas.csv'
     a.click()
     URL.revokeObjectURL(url)
-    notify('Arquivo de horários baixado.')
+    notify(
+      format === 'professores'
+        ? 'Planilha por professores exportada.'
+        : 'Planilha por turmas exportada.',
+      'success'
+    )
   }
 
   const handleSaveEditor = async (row: Row) => {
@@ -400,7 +459,7 @@ export default function App() {
       if (
         accounts.some(a => a.email.toLowerCase() === row.email.toLowerCase())
       ) {
-        notify('Já existe um acesso com este e-mail.')
+        notify('Já existe um acesso com este e-mail.', 'error')
         return
       }
       try {
@@ -411,9 +470,9 @@ export default function App() {
         })
         applyState(state)
         setEditor(null)
-        notify('Acesso criado com sucesso.')
+        notify('Acesso criado com sucesso.', 'success')
       } catch (err) {
-        notify(err instanceof Error ? err.message : String(err))
+        notify(err instanceof Error ? err.message : String(err), 'error')
       }
       return
     }
@@ -423,7 +482,8 @@ export default function App() {
 
     if (section === 'slots' && active.role === 'PROFESSOR') {
       notify(
-        'Somente o administrador e a coordenação podem alterar os horários-base.'
+        'Somente o administrador e a coordenação podem alterar os horários-base.',
+        'error'
       )
       return
     }
@@ -441,7 +501,8 @@ export default function App() {
       )
       if (overlap) {
         notify(
-          'Esse horário se sobrepõe a outro. Escolha outro início ou duração.'
+          'Esse horário se sobrepõe a outro. Escolha outro início ou duração.',
+          'error'
         )
         return
       }
@@ -453,6 +514,21 @@ export default function App() {
       'Informações salvas.'
     )
     if (saved) setEditor(null)
+  }
+
+  const openNewAcademic = (tipo: AcademicTab) => {
+    if (tipo === 'Curso') {
+      setEditor({ id: '', tipo: 'Curso', nivelEnsino: 'FUNDAMENTAL' })
+    } else if (tipo === 'Turma') {
+      setEditor({ id: '', tipo: 'Turma', turno: 'Manhã' })
+    } else {
+      setEditor({ id: '', tipo: 'Disciplina' })
+    }
+  }
+
+  const openNewSlot = () => {
+    if (role === 'PROFESSOR') return
+    setEditor({ id: '', dia: 'Segunda-feira', turno: 'Manhã', duracao: '50' })
   }
 
   return (
@@ -467,9 +543,10 @@ export default function App() {
             ? generationResult.grade.length
             : data.allocations.length
         }
+        periodoLetivoRotulo={periodoLetivoRotulo}
         onNavigate={go}
         onCloseMobile={() => setMobile(false)}
-        onHelp={() => notify('Converse com a equipe responsável pela escola.')}
+        onHelp={() => setHelpOpen(true)}
         onLogout={logout}
       />
 
@@ -488,13 +565,7 @@ export default function App() {
         />
 
         <div className="content">
-          <PageHeader
-            screen={screen}
-            active={active}
-            addAction={addAction}
-            onExportSchedule={exportSchedule}
-            onCreateNew={createNew}
-          />
+          <PageHeader screen={screen} active={active} />
 
           {screen === 'Visão geral' ? (
             <Dashboard
@@ -514,6 +585,7 @@ export default function App() {
               email={active.email}
               generationResult={generationResult}
               onExport={exportSchedule}
+              onNavigate={go}
             />
           ) : screen === 'Disponibilidade' ? (
             <Availability
@@ -532,30 +604,53 @@ export default function App() {
                 )
               }}
             />
+          ) : screen === 'Estrutura acadêmica' ? (
+            <AcademicStructure
+              data={data}
+              search={search}
+              onCreate={openNewAcademic}
+              onEdit={row => setEditor(row)}
+              onDelete={row =>
+                requestDeleteRow('academic', row, row.nome || 'registro')
+              }
+            />
+          ) : screen === 'Alocações' ? (
+            <Allocations
+              data={data}
+              accounts={accounts}
+              search={search}
+              onCreate={() => setEditor({ id: '', aulas: '2' })}
+              onEdit={row => setEditor(row)}
+              onDelete={row =>
+                requestDeleteRow(
+                  'allocations',
+                  row,
+                  `${resolveAcademicName(data, row.materia)} · ${resolveAcademicName(data, row.turma)}`
+                )
+              }
+            />
           ) : screen === 'Usuários' ? (
             <UsersManagement
               accounts={accounts}
-              onResetAll={resetAll}
+              onResetAll={requestResetAll}
               onCreateRole={targetRole =>
                 setEditor({ id: id(), role: targetRole })
               }
-              onDeleteAccount={deleteAccount}
+              onDeleteAccount={requestDeleteAccount}
             />
           ) : (
             <RecordsTable
-              screen={screen}
-              rows={visibleRows}
-              data={data}
-              accounts={accounts}
+              rows={visibleSlots}
               role={active.role}
+              onCreate={openNewSlot}
               onEdit={row => setEditor(row)}
-              onDelete={row => {
-                const section = sectionFor(screen)
-                if (section) deleteRow(section, row.id)
-              }}
-              onAvailabilityCreate={() => {
-                setEditor({ id: '', email: active.email })
-              }}
+              onDelete={row =>
+                requestDeleteRow(
+                  'slots',
+                  row,
+                  `${row.dia} ${row.inicio} (${row.turno})`
+                )
+              }
             />
           )}
 
@@ -575,7 +670,22 @@ export default function App() {
         />
       )}
 
-      <Toast message={toast} />
+      {confirmState && (
+        <ConfirmModal
+          title={confirmState.title}
+          message={confirmState.message}
+          confirmLabel={confirmState.confirmLabel}
+          busy={confirmBusy}
+          onConfirm={runConfirm}
+          onClose={() => setConfirmState(null)}
+        />
+      )}
+
+      {helpOpen && (
+        <HelpModal role={active.role} onClose={() => setHelpOpen(false)} />
+      )}
+
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   )
 }

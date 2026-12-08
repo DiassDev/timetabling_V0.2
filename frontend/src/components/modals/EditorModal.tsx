@@ -1,8 +1,8 @@
-import { FormEvent, useState } from 'react'
-import { Check, X } from 'lucide-react'
+import { FormEvent, useEffect, useState } from 'react'
+import { Check, Info, X } from 'lucide-react'
 import { labels, weekDays } from '../shared/constants'
 import type { Account, Data, Field, Role, Row, Screen } from '../shared/types'
-import { id, toMinutes } from '../shared/utils'
+import { getTeacherShiftStats, id, toMinutes } from '../shared/utils'
 import { FieldInput } from '../ui/FieldInput'
 
 type EditorModalProps = {
@@ -26,6 +26,14 @@ export function EditorModal({
 }: EditorModalProps) {
   const [form, setForm] = useState<Row>(row)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
 
   const change = (key: string, value: string) =>
     setForm(old => ({ ...old, [key]: value }))
@@ -297,9 +305,24 @@ export function EditorModal({
           ? 'Horário disponível'
           : 'Novo cadastro'
 
+  const selectedTurmaObj = allocation
+    ? data.academic.find(a => a.tipo === 'Turma' && a.id === form.turma)
+    : undefined
+  const allocationHint =
+    allocation && form.professor && selectedTurmaObj?.turno
+      ? getTeacherShiftStats(
+          data,
+          form.professor,
+          selectedTurmaObj.turno,
+          form.id
+        )
+      : null
+
   return (
     <div
       className="backdrop"
+      role="dialog"
+      aria-modal="true"
       onMouseDown={e => e.target === e.currentTarget && onClose()}
     >
       <section className="modal">
@@ -307,14 +330,19 @@ export function EditorModal({
           <div>
             <p className="login-overline">
               {screen === 'Alocações'
-                ? 'AULA'
+                ? 'ALOCAÇÃO DE AULA'
                 : screen === 'Disponibilidade'
                   ? 'DISPONIBILIDADE'
                   : 'CADASTRO'}
             </p>
             <h2>{heading}</h2>
           </div>
-          <button className="icon" onClick={onClose} aria-label="Fechar">
+          <button
+            type="button"
+            className="icon"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X size={18} />
           </button>
         </div>
@@ -328,6 +356,19 @@ export function EditorModal({
               onChange={v => change(field.key, v)}
             />
           ))}
+          {allocationHint && selectedTurmaObj?.turno && (
+            <div className="availability-hint">
+              <Info size={14} />
+              <span>
+                No turno <strong>{selectedTurmaObj.turno}</strong>, este
+                professor tem{' '}
+                <strong>{allocationHint.availableSlots}</strong> horários
+                disponíveis e{' '}
+                <strong>{allocationHint.allocatedLessons}</strong> aulas já
+                alocadas.
+              </span>
+            </div>
+          )}
           {error && <p className="form-error">{error}</p>}
           <div className="modal-actions">
             <button type="button" className="btn secondary" onClick={onClose}>

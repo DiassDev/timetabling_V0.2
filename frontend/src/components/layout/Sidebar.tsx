@@ -13,6 +13,7 @@ type SidebarProps = {
   screen: Screen
   mobile: boolean
   allocationsCount: number
+  periodoLetivoRotulo: string
   onNavigate: (next: Screen) => void
   onCloseMobile: () => void
   onHelp: () => void
@@ -24,6 +25,7 @@ export function Sidebar({
   screen,
   mobile,
   allocationsCount,
+  periodoLetivoRotulo,
   onNavigate,
   onCloseMobile,
   onHelp,
@@ -50,7 +52,11 @@ export function Sidebar({
           <b>IF</b>
           <span>
             <strong>Instituto Farol</strong>
-            <small>Unidade Centro</small>
+            <small>
+              {periodoLetivoRotulo
+                ? `Período ${periodoLetivoRotulo}`
+                : 'Período ativo'}
+            </small>
           </span>
           <ChevronDown size={15} />
         </div>

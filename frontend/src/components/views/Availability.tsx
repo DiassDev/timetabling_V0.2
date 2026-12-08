@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Clock3, Save } from 'lucide-react'
-import { weekDays } from '../shared/constants'
+import { AlertCircle, Check, Clock3, RotateCcw, Save } from 'lucide-react'
+import { turns } from '../shared/constants'
 import type { Account, Data, Role, Row } from '../shared/types'
-import { id } from '../shared/utils'
+import { formatEndTime, getActiveDays, id } from '../shared/utils'
 import { EmptyState } from '../ui/EmptyState'
 
 type AvailabilityProps = {
@@ -13,10 +13,6 @@ type AvailabilityProps = {
   onChange: (availability: Row[]) => void | Promise<unknown>
 }
 
-const turns = ['Manhã', 'Tarde', 'Noite']
-
-// Grade semanal de disponibilidade: o professor marca/desmarca os slots e salva quando concluir;
-// coordenação apenas consulta, escolhendo o professor.
 export function Availability({
   data,
   accounts,
@@ -29,7 +25,7 @@ export function Availability({
   const [selected, setSelected] = useState(
     teacher ? email : professors[0]?.email || ''
   )
-  const [turn, setTurn] = useState(
+  const [turn, setTurn] = useState<string>(
     () => turns.find(t => data.slots.some(s => s.turno === t)) || 'Manhã'
   )
   const [saving, setSaving] = useState(false)
@@ -45,6 +41,13 @@ export function Availability({
     setDraftIds(savedIds)
   }, [savedIds])
 
+  const hasUnsavedChanges = useMemo(() => {
+    if (!teacher) return false
+    if (draftIds.length !== savedIds.length) return true
+    const savedSet = new Set(savedIds)
+    return draftIds.some(slotId => !savedSet.has(slotId))
+  }, [teacher, draftIds, savedIds])
+
   const marked = useMemo(
     () => new Set(teacher ? draftIds : savedIds),
     [teacher, draftIds, savedIds]
@@ -52,9 +55,25 @@ export function Availability({
 
   const activeSlots = data.slots.filter(s => s.turno === turn)
   const times = [...new Set(activeSlots.map(s => s.inicio))].sort()
-  const days = weekDays.slice(0, 5)
+  const days = useMemo(() => getActiveDays(activeSlots), [activeSlots])
+  const markedInTurn = activeSlots.filter(s => marked.has(s.id)).length
 
-  // Alterna um slot no rascunho de disponibilidade do próprio professor.
+  const allocatedInTurn = useMemo(() => {
+    if (!target) return 0
+    const shiftClassIds = new Set(
+      data.academic
+        .filter(a => a.tipo === 'Turma' && a.turno === turn)
+        .map(a => a.id)
+    )
+    return data.allocations
+      .filter(
+        al =>
+          al.professor.toLowerCase() === target.toLowerCase() &&
+          shiftClassIds.has(al.turma)
+      )
+      .reduce((acc, al) => acc + Number(al.aulas || 0), 0)
+  }, [data.academic, data.allocations, target, turn])
+
   const toggle = (slotId: string) => {
     if (!teacher) return
     setDraftIds(prev =>
@@ -64,7 +83,6 @@ export function Availability({
     )
   }
 
-  // Marca ou limpa todos os slots do turno exibido no rascunho.
   const setTurn_ = (available: boolean) => {
     if (!teacher) return
     const ids = new Set(activeSlots.map(s => s.id))
@@ -74,8 +92,12 @@ export function Availability({
     })
   }
 
+  const discard = () => {
+    setDraftIds(savedIds)
+  }
+
   const save = async () => {
-    if (!teacher || saving) return
+    if (!teacher || saving || !hasUnsavedChanges) return
     setSaving(true)
     try {
       const others = data.availability.filter(a => a.email !== email)
@@ -91,7 +113,10 @@ export function Availability({
   if (!data.slots.length) {
     return (
       <section className="schedule">
-        <EmptyState title="Nenhum horário cadastrado" />
+        <EmptyState
+          title="Nenhum horário-base cadastrado"
+          text="A coordenação ou administração precisa cadastrar os horários-base antes de informar disponibilidade."
+        />
       </section>
     )
   }
@@ -99,15 +124,15 @@ export function Availability({
   return (
     <section className="schedule">
       <div className="toolbar">
-        <div>
+        <div className="toolbar-group">
           <span className="select">
-            <Clock3 size={14} /> {marked.size} de {data.slots.length} horários
+            <Clock3 size={14} /> {marked.size} de {data.slots.length} tempos
             disponíveis
           </span>
           {!teacher && (
             <div className="table-actions">
               <select
-                aria-label="Professor"
+                aria-label="Selecionar professor"
                 value={selected}
                 onChange={e => setSelected(e.target.value)}
               >
@@ -122,11 +147,17 @@ export function Availability({
               </select>
             </div>
           )}
+          <span className="pill-info">
+            {turn}: <b>{markedInTurn}</b>/{activeSlots.length} disponíveis
+            {allocatedInTurn > 0 && ` · ${allocatedInTurn} alocadas`}
+          </span>
         </div>
-        <div>
-          <div className="seg">
+
+        <div className="toolbar-group">
+          <div className="seg" role="group" aria-label="Turno">
             {turns.map(t => (
               <button
+                type="button"
                 className={turn === t ? 'on' : ''}
                 onClick={() => setTurn(t)}
                 key={t}
@@ -137,19 +168,28 @@ export function Availability({
           </div>
           {teacher && activeSlots.length > 0 && (
             <>
-              <button className="btn secondary" onClick={() => setTurn_(true)}>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => setTurn_(true)}
+              >
                 Marcar turno
               </button>
-              <button className="btn secondary" onClick={() => setTurn_(false)}>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => setTurn_(false)}
+              >
                 Limpar turno
               </button>
             </>
           )}
           {teacher && (
             <button
+              type="button"
               className="btn primary"
               onClick={save}
-              disabled={saving}
+              disabled={saving || !hasUnsavedChanges}
             >
               <Save size={14} />
               {saving ? 'Salvando...' : 'Salvar disponibilidade'}
@@ -158,11 +198,40 @@ export function Availability({
         </div>
       </div>
 
+      {hasUnsavedChanges && (
+        <div className="unsaved-bar" role="status">
+          <span>
+            <AlertCircle size={15} />
+            Você possui alterações não salvas na sua disponibilidade.
+          </span>
+          <div className="toolbar-group">
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={discard}
+              disabled={saving}
+            >
+              <RotateCcw size={13} /> Descartar
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={save}
+              disabled={saving}
+            >
+              <Save size={13} /> Salvar agora
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="weekbar">
         <strong>
           {teacher
             ? 'Clique nos horários em que você pode lecionar'
-            : 'Disponibilidade informada pelo professor'}
+            : `Disponibilidade informada · ${
+                professors.find(p => p.email === target)?.name || 'Professor'
+              }`}
         </strong>
         <span className="legend">
           <i /> Disponível
@@ -172,53 +241,62 @@ export function Availability({
       {activeSlots.length === 0 ? (
         <EmptyState
           title={`Sem horários no turno ${turn}`}
-          text="Escolha outro turno para informar a disponibilidade."
+          text="Escolha outro turno acima para consultar ou informar disponibilidade."
         />
       ) : (
         <div className="grid-scroll">
-          <div className="grid">
+          <div
+            className="grid"
+            style={{
+              gridTemplateColumns: `92px repeat(${days.length}, minmax(140px, 1fr))`,
+            }}
+          >
             <div className="time-head">HORÁRIO</div>
             {days.map(d => (
               <div className="day" key={d}>
                 {d.replace('-feira', '').toUpperCase()}
               </div>
             ))}
-            {times.map(time => (
-              <div className="row" key={time}>
-                <div className="time">
-                  <b>{time}</b>
-                  <small>
-                    {activeSlots.find(s => s.inicio === time)?.duracao} min
-                  </small>
+            {times.map((time, idx) => {
+              const duration =
+                activeSlots.find(s => s.inicio === time)?.duracao || '50'
+              const endTime = formatEndTime(time, duration)
+              return (
+                <div className="row" key={time}>
+                  <div className="time">
+                    <span className="time-order">{idx + 1}º</span>
+                    <b>{time}</b>
+                    <small>até {endTime}</small>
+                  </div>
+                  {days.map(d => {
+                    const slot = activeSlots.find(
+                      s => s.dia === d && s.inicio === time
+                    )
+                    if (!slot) return <div className="cell" key={d} />
+                    const on = marked.has(slot.id)
+                    return (
+                      <div className="cell" key={d}>
+                        <button
+                          type="button"
+                          className={'avail-cell ' + (on ? 'on' : '')}
+                          disabled={!teacher}
+                          aria-pressed={on}
+                          onClick={() => toggle(slot.id)}
+                        >
+                          {on ? (
+                            <>
+                              <Check size={14} /> Disponível
+                            </>
+                          ) : (
+                            'Indisponível'
+                          )}
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
-                {days.map(d => {
-                  const slot = activeSlots.find(
-                    s => s.dia === d && s.inicio === time
-                  )
-                  if (!slot) return <div className="cell" key={d} />
-                  const on = marked.has(slot.id)
-                  return (
-                    <div className="cell" key={d}>
-                      <button
-                        type="button"
-                        className={'avail-cell ' + (on ? 'on' : '')}
-                        disabled={!teacher}
-                        aria-pressed={on}
-                        onClick={() => toggle(slot.id)}
-                      >
-                        {on ? (
-                          <>
-                            <Check size={14} /> Disponível
-                          </>
-                        ) : (
-                          'Indisponível'
-                        )}
-                      </button>
-                    </div>
-                  )
-                })}
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       )}

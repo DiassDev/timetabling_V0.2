@@ -8,11 +8,37 @@ type LoginProps = {
   first: boolean
   accounts: Account[]
   onCreate: (account: Account) => void
-  onLogin: (email: string, password: string, role: Role) => void
+  onLogin: (email: string, password: string, role: Role) => void | Promise<void>
   error: string
   role: Role
   setRole: (role: Role) => void
 }
+
+const QUICK_ACCESS_USERS: {
+  role: Role
+  label: string
+  email: string
+  password: string
+}[] = [
+  {
+    role: 'ADMIN',
+    label: 'Administrador',
+    email: 'admin@institutofarol.edu.br',
+    password: '123456',
+  },
+  {
+    role: 'COORDENADOR',
+    label: 'Coordenador',
+    email: 'coordenacao@institutofarol.edu.br',
+    password: '123456',
+  },
+  {
+    role: 'PROFESSOR',
+    label: 'Professor',
+    email: 'ana.silva@institutofarol.edu.br',
+    password: '123456',
+  },
+]
 
 export function Login({
   first,
@@ -29,6 +55,19 @@ export function Login({
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [localError, setLocalError] = useState('')
+  const [recoveryInfo, setRecoveryInfo] = useState('')
+  const [quickLoading, setQuickLoading] = useState<Role | null>(null)
+
+  const handleQuickLogin = async (user: (typeof QUICK_ACCESS_USERS)[number]) => {
+    setLocalError('')
+    setRole(user.role)
+    setQuickLoading(user.role)
+    try {
+      await onLogin(user.email, user.password, user.role)
+    } finally {
+      setQuickLoading(null)
+    }
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -178,6 +217,10 @@ export function Login({
             <p className="form-error">{localError || error}</p>
           )}
 
+          {recoveryInfo && !setup && (
+            <p className="form-info">{recoveryInfo}</p>
+          )}
+
           <button className="btn primary login-submit">
             {setup ? 'Criar acesso de administrador' : 'Entrar'}{' '}
             <ChevronRight size={16} />
@@ -186,15 +229,40 @@ export function Login({
 
         {!setup && (
           <button
+            type="button"
             className="forgot"
-            onClick={() =>
-              setLocalError(
-                'Peça ao administrador da escola para redefinir seu acesso.'
+            onClick={() => {
+              setLocalError('')
+              setRecoveryInfo(
+                'Para redefinir sua senha, solicite ao administrador da escola na aba Usuários.'
               )
-            }
+            }}
           >
             Esqueci minha senha
           </button>
+        )}
+
+        {!setup && (
+          <div className="login-quick-access">
+            <span>Acesso rápido (usuários cadastrados)</span>
+            <div className="login-quick-buttons">
+              {QUICK_ACCESS_USERS.map(user => (
+                <button
+                  type="button"
+                  key={user.role}
+                  className="login-quick-btn"
+                  disabled={quickLoading !== null}
+                  onClick={() => handleQuickLogin(user)}
+                  title={`Entrar como ${user.email}`}
+                >
+                  <strong>
+                    {quickLoading === user.role ? 'Entrando...' : user.label}
+                  </strong>
+                  <small>{user.email}</small>
+                </button>
+              ))}
+            </div>
+          </div>
         )}
 
         {!setup && first && (

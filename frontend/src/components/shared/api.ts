@@ -5,6 +5,7 @@ import type { Account, Data, GenerationResult, Role, Row } from './types'
 export type ServerState = Data & {
   accounts: Account[]
   periodoLetivoId: number | null
+  periodoLetivoRotulo: string
   generation: GenerationResult | null
 }
 
@@ -81,6 +82,7 @@ function toState(raw: RawState): ServerState {
     allocations: raw.allocations,
     availability: raw.availability,
     periodoLetivoId: raw.periodo_letivo?.id ?? null,
+    periodoLetivoRotulo: raw.periodo_letivo?.rotulo ?? '',
     generation: toGenerationResult(raw.ultima_execucao, raw.accounts),
   }
 }

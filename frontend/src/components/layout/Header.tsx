@@ -60,13 +60,14 @@ export function Header({
       <div className="top-right">
         {role !== 'PROFESSOR' && (
           <button
+            type="button"
             className="btn primary"
             onClick={onGenerateSchedule}
             disabled={isGenerating}
-            title="Executar motor matemático (AG + Simulated Annealing)"
+            title="Distribuir automaticamente as aulas na grade semanal"
           >
             <Sparkles size={14} />
-            {isGenerating ? 'Gerando...' : 'Gerar grade de horários'}
+            {isGenerating ? 'Gerando grade...' : 'Gerar grade de horários'}
           </button>
         )}
         <label className="search">

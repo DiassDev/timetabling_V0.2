@@ -1,4 +1,3 @@
-import { Download, Plus } from 'lucide-react'
 import { labels } from '../shared/constants'
 import type { Account, Screen } from '../shared/types'
 import { screenDescription } from '../shared/utils'
@@ -6,18 +5,9 @@ import { screenDescription } from '../shared/utils'
 type PageHeaderProps = {
   screen: Screen
   active: Account
-  addAction: string
-  onExportSchedule: () => void
-  onCreateNew: () => void
 }
 
-export function PageHeader({
-  screen,
-  active,
-  addAction,
-  onExportSchedule,
-  onCreateNew,
-}: PageHeaderProps) {
+export function PageHeader({ screen, active }: PageHeaderProps) {
   const title =
     screen === 'Visão geral' ? 'Olá, ' + active.name.split(' ')[0] : screen
 
@@ -30,23 +20,9 @@ export function PageHeader({
         </div>
         <h1>
           {title}
-          {screen === 'Horários' && <small> · Grade da escola</small>}
+          {screen === 'Horários' && <small> · Grade semanal</small>}
         </h1>
         <p>{screenDescription(screen, active.role)}</p>
-      </div>
-
-      <div className="actions">
-        {screen === 'Horários' && (
-          <button className="btn secondary" onClick={onExportSchedule}>
-            <Download size={15} /> Baixar horários
-          </button>
-        )}
-        {addAction && (
-          <button className="btn primary" onClick={onCreateNew}>
-            <Plus size={15} />
-            {addAction}
-          </button>
-        )}
       </div>
     </div>
   )
