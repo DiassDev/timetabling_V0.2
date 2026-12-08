@@ -139,3 +139,9 @@ Vamos adicionar ao dashboard um feedback que mostra as restrições fracas e for
 - Atualizado o backend (`timetabling_api/services.py`) para persistir também as métricas detalhadas de avaliação (`conflitos_professor`, `conflitos_turma`, `fora_disponibilidade`, `janelas_professor`, `janelas_turma`, `violacoes_fortes`, `violacoes_fracas`) em `execucao.parametros["metricas"]` quando a geração falha por violações fortes após a execução do algoritmo.
 - Adicionado o painel **Restrições fortes e fracas do algoritmo** no Dashboard (`frontend/src/components/views/Dashboard.tsx`) exibindo separadamente as restrições fortes (conflito de professor no mesmo horário, conflito de turma no mesmo horário e aulas fora da disponibilidade do professor) e as restrições fracas (janelas vagas de professor e de turma), além dos diagnósticos de validação prévia quando a geração é bloqueada antes da otimização.
 - Adicionados os estilos `.constraints-card`, `.constraints-grid`, `.constraint-group` e `.constraint-row` em `frontend/src/styles.css` seguindo os tokens `:root` do design system.
+
+### Task - Documentação do funcionamento das heurísticas ( Done )
+
+Faça uma varredura no motor matemático e, após uma análise de funcionamento e de complexidade de algoritmo, gere um documento detalhando o funcionamento do motor como um todo, dispondo das técnicas utilizadas e a complexidade do algoritmo utilizado
+
+- Documentação gerada em `docs/HEURISTICAS.md` cobrindo arquitetura híbrida sequencial (Pré-validação → Algoritmo Genético → Simulated Annealing), modelagem, função objetivo com pesos de restrições fortes/fracas, operadores e hiperparâmetros de cada heurística, análise formal de complexidade de tempo/espaço por módulo e global, aspectos práticos de desempenho e integração transacional no backend (`timetabling_api/services.py`).
