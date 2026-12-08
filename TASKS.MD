@@ -100,12 +100,16 @@ Certifique-se de documentar detalhadamente cada requisito funcional, não funcio
 
 Varra o sistema, conferindo se o software cumpre todos os requisitos estabelecidos em SPEC.MD e retorne, via prompt, um relatório do que encontrar.
 
-### Task -- Corrigindo parcialidade na estrutura acadêmica dos requisitos 3.1 e 3.2 ( Done )
+### Task - Corrigindo parcialidade na estrutura acadêmica dos requisitos 3.1 e 3.2 ( Done )
 
 - Adicionado campo explícito de nível de ensino (`nivelEnsino`: `FUNDAMENTAL` / `MEDIO`) para `Curso` no adaptador `/api/ui/` (`timetabling_api/ui.py`) e no formulário da interface (`frontend/src/components/modals/EditorModal.tsx`).
 - Adicionados campos explícitos para `Turma`: seleção de `cursoId` (curso vinculado), `serie`, `identificador` e `qtdAlunos` (quantidade de alunos), removendo o valor fixo `qtd_alunos=30` e a seleção implícita do primeiro curso na UI.
 
-### Task -- Corrigindo parcialidade de validação de disponibilidade na alocação do requisito 5.3 ( Done )
+### Task - Corrigindo parcialidade de validação de disponibilidade na alocação do requisito 5.3 ( Done )
 
 - Implementada validação bloqueante no cadastro/edição de alocações no backend (`salvar_alocacao` em `timetabling_api/ui.py` e `AlocacaoSerializer.validate` em `timetabling_api/serializers.py`) e no frontend (`EditorModal.tsx`), impedindo alocar mais `aulas_semana` no turno do que a disponibilidade declarada pelo professor comporta.
 - Removido o campo não persistido `"Horário preferencial (opcional)"` (`slotId`) do formulário de alocações em `EditorModal.tsx`, mantendo a alocação estritamente como entrada de professor, disciplina, turma e carga semanal (RF 5.2).
+
+### Task - Documentação design systems ( Done )
+
+Vamos documentar o design system ui de todo o frontend em style.css, organize o código já existente conforme as boas práticas de CSS3. Armazene o design system inteiro em uma classe :root, de onde todos os elementos de design compartilhados deverão ser herdados.
