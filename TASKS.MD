@@ -131,3 +131,11 @@ Vamos varrer as regras de api e entender o porque ao iniciar a api, referenciar 
 ### Task - Refatoração frontend ( Done )
 
 Vamos refatorar o frontend para refletir a conformidade dos requisitos, assegurando uma interface que respeite as principais normas de UI/UX e as heurísticas de Nielsen, com base na interface do software PowerCubus.
+
+### Task - Adicionar meio de visualização das restrições fracas e fortes violadas ( Done )
+
+Vamos adicionar ao dashboard um feedback que mostra as restrições fracas e fortes violadas do algoritmo
+
+- Atualizado o backend (`timetabling_api/services.py`) para persistir também as métricas detalhadas de avaliação (`conflitos_professor`, `conflitos_turma`, `fora_disponibilidade`, `janelas_professor`, `janelas_turma`, `violacoes_fortes`, `violacoes_fracas`) em `execucao.parametros["metricas"]` quando a geração falha por violações fortes após a execução do algoritmo.
+- Adicionado o painel **Restrições fortes e fracas do algoritmo** no Dashboard (`frontend/src/components/views/Dashboard.tsx`) exibindo separadamente as restrições fortes (conflito de professor no mesmo horário, conflito de turma no mesmo horário e aulas fora da disponibilidade do professor) e as restrições fracas (janelas vagas de professor e de turma), além dos diagnósticos de validação prévia quando a geração é bloqueada antes da otimização.
+- Adicionados os estilos `.constraints-card`, `.constraints-grid`, `.constraint-group` e `.constraint-row` em `frontend/src/styles.css` seguindo os tokens `:root` do design system.

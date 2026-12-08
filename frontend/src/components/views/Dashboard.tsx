@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertCircle,
   AlertTriangle,
   BookOpen,
   CalendarDays,
@@ -10,6 +11,8 @@ import {
   Clock3,
   GraduationCap,
   Settings2,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Users,
 } from 'lucide-react'
@@ -293,32 +296,209 @@ export function Dashboard({
       )}
 
       {generationResult && (
-        <section className={'insight ' + (falhou ? 'insight-error' : '')}>
-          <div>
-            <strong>
-              {falhou && (
-                <AlertTriangle
-                  size={15}
-                  style={{ verticalAlign: 'middle', marginRight: 6 }}
-                />
-              )}
-              {concluida
-                ? `Última geração concluída · ${generationResult.grade.length} aulas distribuídas sem conflitos`
-                : 'Não foi possível concluir a geração da grade'}
-            </strong>
-            <p>
-              {concluida && metricas
-                ? `Conflitos de horário: ${metricas.violacoes_fortes} · Janelas vagas (professor: ${metricas.janelas_professor}, turma: ${metricas.janelas_turma}) · Tempo: ${metricas.tempo_execucao_segundos}s`
-                : generationResult.diagnosticos
-                    .map(d => d.mensagem)
-                    .join(' · ') ||
-                  'Ajuste os cadastros de disponibilidade ou alocações e tente novamente.'}
-            </p>
-          </div>
-          <button type="button" onClick={() => onNavigate('Horários')}>
-            Ver grade <ChevronRight size={14} />
-          </button>
-        </section>
+        <>
+          <section className={'insight ' + (falhou ? 'insight-error' : '')}>
+            <div>
+              <strong>
+                {falhou && (
+                  <AlertTriangle
+                    size={15}
+                    style={{ verticalAlign: 'middle', marginRight: 6 }}
+                  />
+                )}
+                {concluida
+                  ? `Última geração concluída · ${generationResult.grade.length} aulas distribuídas sem conflitos`
+                  : 'Não foi possível concluir a geração da grade'}
+              </strong>
+              <p>
+                {concluida && metricas
+                  ? `Restrições fortes violadas: ${metricas.violacoes_fortes} · Restrições fracas violadas: ${metricas.violacoes_fracas} · Tempo: ${metricas.tempo_execucao_segundos}s`
+                  : generationResult.diagnosticos
+                      .map(d => d.mensagem)
+                      .join(' · ') ||
+                    'Ajuste os cadastros de disponibilidade ou alocações e tente novamente.'}
+              </p>
+            </div>
+            <button type="button" onClick={() => onNavigate('Horários')}>
+              Ver grade <ChevronRight size={14} />
+            </button>
+          </section>
+
+          <section
+            className="constraints-card"
+            aria-label="Restrições fortes e fracas violadas"
+          >
+            <div className="constraints-head">
+              <div>
+                <strong>Restrições fortes e fracas do algoritmo</strong>
+                <span>
+                  {metricas
+                    ? `Resumo da última execução · ${metricas.tempo_execucao_segundos}s`
+                    : 'Validação prévia antes da otimização'}
+                </span>
+              </div>
+              <span
+                className={
+                  'constraints-summary-pill ' +
+                  (concluida ? 'ok' : 'danger')
+                }
+              >
+                {concluida ? (
+                  <>
+                    <CheckCircle2 size={13} /> Grade válida
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle size={13} /> Geração bloqueada
+                  </>
+                )}
+              </span>
+            </div>
+
+            <div className="constraints-grid">
+              <div className="constraint-group">
+                <div className="constraint-group-head">
+                  <span className="constraint-group-title">
+                    {metricas && metricas.violacoes_fortes === 0 ? (
+                      <ShieldCheck size={16} className="icon-ok" />
+                    ) : (
+                      <ShieldAlert size={16} className="icon-danger" />
+                    )}
+                    <strong>Restrições fortes (bloqueantes)</strong>
+                  </span>
+                  <span
+                    className={
+                      'constraint-pill ' +
+                      (metricas && metricas.violacoes_fortes === 0
+                        ? 'ok'
+                        : 'danger')
+                    }
+                  >
+                    {metricas
+                      ? metricas.violacoes_fortes === 0
+                        ? '0 violadas'
+                        : `${metricas.violacoes_fortes} violada${metricas.violacoes_fortes > 1 ? 's' : ''}`
+                      : 'Bloqueio na validação'}
+                  </span>
+                </div>
+
+                {metricas ? (
+                  <ul className="constraint-list">
+                    <li
+                      className={
+                        'constraint-row ' +
+                        (metricas.conflitos_professor > 0 ? 'danger' : 'ok')
+                      }
+                    >
+                      <span>Conflito de professor no mesmo horário</span>
+                      <b>{metricas.conflitos_professor}</b>
+                    </li>
+                    <li
+                      className={
+                        'constraint-row ' +
+                        (metricas.conflitos_turma > 0 ? 'danger' : 'ok')
+                      }
+                    >
+                      <span>Conflito de turma no mesmo horário</span>
+                      <b>{metricas.conflitos_turma}</b>
+                    </li>
+                    <li
+                      className={
+                        'constraint-row ' +
+                        (metricas.fora_disponibilidade > 0 ? 'danger' : 'ok')
+                      }
+                    >
+                      <span>Aulas fora da disponibilidade do professor</span>
+                      <b>{metricas.fora_disponibilidade}</b>
+                    </li>
+                  </ul>
+                ) : (
+                  <ul className="constraint-list">
+                    {(generationResult.diagnosticos.length > 0
+                      ? generationResult.diagnosticos
+                      : [
+                          {
+                            tipo: 'OUTRO',
+                            mensagem:
+                              'Verifique os cadastros antes de gerar novamente.',
+                          },
+                        ]
+                    ).map((diag, idx) => (
+                      <li
+                        key={diag.id ?? idx}
+                        className="constraint-row danger constraint-row-diag"
+                      >
+                        <span>{diag.mensagem}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="constraint-group">
+                <div className="constraint-group-head">
+                  <span className="constraint-group-title">
+                    {metricas ? (
+                      metricas.violacoes_fracas === 0 ? (
+                        <CheckCircle2 size={16} className="icon-ok" />
+                      ) : (
+                        <AlertCircle size={16} className="icon-warn" />
+                      )
+                    ) : (
+                      <AlertCircle size={16} className="icon-muted" />
+                    )}
+                    <strong>Restrições fracas (qualidade da grade)</strong>
+                  </span>
+                  <span
+                    className={
+                      'constraint-pill ' +
+                      (!metricas
+                        ? 'muted'
+                        : metricas.violacoes_fracas === 0
+                          ? 'ok'
+                          : 'warn')
+                    }
+                  >
+                    {!metricas
+                      ? 'Não avaliado'
+                      : metricas.violacoes_fracas === 0
+                        ? '0 violadas'
+                        : `${metricas.violacoes_fracas} violada${metricas.violacoes_fracas > 1 ? 's' : ''}`}
+                  </span>
+                </div>
+
+                {metricas ? (
+                  <ul className="constraint-list">
+                    <li
+                      className={
+                        'constraint-row ' +
+                        (metricas.janelas_professor > 0 ? 'warn' : 'ok')
+                      }
+                    >
+                      <span>Janelas vagas na grade do professor</span>
+                      <b>{metricas.janelas_professor}</b>
+                    </li>
+                    <li
+                      className={
+                        'constraint-row ' +
+                        (metricas.janelas_turma > 0 ? 'warn' : 'ok')
+                      }
+                    >
+                      <span>Janelas vagas na grade da turma</span>
+                      <b>{metricas.janelas_turma}</b>
+                    </li>
+                  </ul>
+                ) : (
+                  <p className="constraint-empty-note">
+                    As restrições fracas (janelas vagas de professores e turmas)
+                    são medidas quando a validação inicial dos cadastros é
+                    aprovada.
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        </>
       )}
     </>
   )

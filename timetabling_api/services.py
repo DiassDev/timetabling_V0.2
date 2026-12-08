@@ -107,6 +107,8 @@ def executar_geracao_horario(
             execucao,
             "Não foi possível eliminar todos os conflitos de horário com as restrições atuais.",
             tipo=TipoDiagnostico.CONFLITO,
+            metricas=_serializar_metricas(resultado),
+            violacoes_fracas=resultado.metricas.violacoes_fracas,
         )
 
     aulas_orm = [
@@ -206,6 +208,8 @@ def executar_geracao_via_api(dados: dict) -> tuple[ExecucaoGeracao, dict | None]
                 execucao,
                 "Não foi possível eliminar todos os conflitos de horário com as restrições atuais.",
                 tipo=TipoDiagnostico.CONFLITO,
+                metricas=_serializar_metricas(resultado),
+                violacoes_fracas=resultado.metricas.violacoes_fracas,
             ),
             dados_sincronizados,
         )
@@ -238,11 +242,22 @@ def _registrar_falha(
     execucao: ExecucaoGeracao,
     mensagem: str,
     tipo: str | None = None,
+    metricas: dict | None = None,
+    violacoes_fracas: int | None = None,
 ) -> ExecucaoGeracao:
     """Atualiza a execução como falha e registra o diagnóstico de inviabilidade."""
     execucao.status = StatusExecucao.FALHA
     execucao.concluida_em = timezone.now()
-    execucao.save(update_fields=["status", "concluida_em"])
+    update_fields = ["status", "concluida_em"]
+    if metricas is not None:
+        parametros = dict(execucao.parametros) if isinstance(execucao.parametros, dict) else {}
+        parametros["metricas"] = metricas
+        execucao.parametros = parametros
+        update_fields.append("parametros")
+    if violacoes_fracas is not None:
+        execucao.violacoes_fracas = violacoes_fracas
+        update_fields.append("violacoes_fracas")
+    execucao.save(update_fields=update_fields)
     DiagnosticoInviabilidade.objects.create(
         execucao=execucao,
         tipo=tipo or _classificar_diagnostico(mensagem),
