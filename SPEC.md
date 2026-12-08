@@ -1,97 +1,163 @@
-## Objetivo geral do sistema
+## Especificação do sistema timetablingv0.2
 
-Desenvolver um motor matemático em python utilizando as seguintes heurísticas: Simulated Anniling e Algoritmo genético. 
-O algoritmo será utilizado em um sistema timetabling ( alocação de horários ) e deverá respeitar os requisitos especificados no documento ./requisitostimetabling.pdf ( leia-o antes de qualquer iteração de código ).
+### Contexto geral
 
-Tenha em mente que estamos desenvolvendo esse motor de maneira isolada, para fins de testes no qual posteriormente ele será integrado em um outro sistema, então utilizaremos dados de testes, próximos do que precisamos, mas ainda assim simulados.
+Sistema de geração de horários escolares (Timetabling) baseado em heurísticas (Simulated Annealing + Algoritmo Genético), desenvolvido como aplicação web com três níveis de acesso:
 
-### Task - Criação do algoritmo utilizando simulated anniling + algoritmo genético
+- **Admin:** acesso integral de gestão de usuários, responsável por cadastrar coordenadores e professores (usuário único no sistema).
+- **Coordenador:** responsável por criar, editar e remover slots de horário, estrutura acadêmica (cursos, turmas, disciplinas e professores), alocações de aulas, além de acionar a geração, revisar e exportar o horário final.
+- **Professor:** responsável por declarar e manter sua própria disponibilidade de horários dentro dos slots cadastrados e consultar sua grade horária final.
 
-Desenvolva um motor matemático em python utilizando as duas técnicas de heurísticas. Utilizaremos uma abordagem pragmática, utilizando os conceitos NSR, Ortogonalidade e abstração quando aplicáveis. Certifique-se de comentar as funcionalidades de maneira geral, dispensando explicações detalhadas, apenas um guia prático do que cada função faz, sem necessáriamente explicar cada linha, isto porque, o código deve ser autoexplicado o suficiente, senão for, já ferimos o princípio de legibilidade que queremos alcançar. NÃO implemente nada além do especificado.
+---
 
-### Task - Criação da camada backend e modelagem de banco de dados em django
+### Objetivo do sistema e funcionamento geral
 
-Desenvolva um backend em django, utilizando sqlite3. Preciso que siga exatamente a modelagem ( arquivo.sql que deverá ser implementado em sqlite3, armazenado em ./docs/queries.sql ). Começaremos modelando o banco em models, leve em conta que devemos utilizar princípios de boas práticas ao criá-lo, como atomicidade e padrões ACID. Crie esse banco de dados já preparado para se comunicar com o frontend via API Rest ( utilize restframework do próprio django, ambos django e restframework já estão instalados ). Utilize uma abordagem pragmática, já mencionada na task anterior.
+O sistema tem como objetivo determinar automaticamente **em qual slot de horário cada aula acontece**, a partir de dois insumos fornecidos por seres humanos:
 
-### Task - Criação das telas do front-end em React + TypeScript
+1. As **alocações** já definidas manualmente pelo coordenador — professor, disciplina, turma e carga horária semanal.
+2. A **disponibilidade** declarada por cada professor.
 
-O front-end deve ser feito em React com TypeScript, integrado ao backend Django REST Framework. Os requisitos de domínio e comportamento abaixo seguem `docs/requisitostimetabling.pdf`; escolhas de cores, tipografia, organização visual e componentes são decisões da equipe.
+A decisão de **quem leciona o quê para quem** é humana e anterior ao sistema. O sistema decide exclusivamente **quando** cada aula ocorre, produzindo uma grade sem conflito de horário para nenhum professor e sem violação das restrições fortes definidas neste documento.
 
-#### Requisitos de interface por fluxo
+Trata-se de uma aplicação **web**, com três níveis de acesso (Admin, Coordenador e Professor), **execução estática** (executa do zero a cada geração, sem reaproveitar estado parcial de execuções anteriores) e **resultado exportável em planilha**.
 
-- **Acesso e papéis:** prever login, recuperação de senha e experiências distintas para Admin, Coordenador e Professor. Deve existir um único Admin, que cadastra coordenadores. O coordenador administra estrutura, slots, alocações, geração e exportação; o professor declara disponibilidade. A interface deve refletir as permissões do usuário autenticado.
-- **Visão geral:** resumir período letivo, alocações completas e pendentes, disponibilidade, estado da última geração e conflitos/inviabilidades em linguagem compreensível.
-- **Horários:** exibir grade por dia e slot, com filtros de período letivo, turno, curso/turma e professor; permitir ao coordenador revisar o resultado, visualizar a versão publicada e exportar a grade.
-- **Slots de horário:** permitir configurar dias ativos, horário de início e duração de cada slot; impedir sobreposição entre slots.
-- **Estrutura acadêmica:** cadastrar cursos (nome e nível), turmas (série, curso, quantidade de alunos, período letivo e turno), disciplinas e professores. Permitir várias turmas por curso, associação de disciplinas a cursos/séries e relação N:N entre professores e disciplinas.
-- **Disponibilidade:** permitir ao professor cadastrar e alterar os dias e horários em que pode lecionar, limitados aos slots existentes e ao período letivo; não oferecer escolha de disciplina ou turma nesse fluxo.
-- **Alocações:** permitir ao coordenador definir professor, disciplina, turma e carga horária semanal antes da geração. Alocações são entradas humanas e não podem ser criadas ou alteradas pelo algoritmo.
-- **Geração automática:** executar a cada solicitação a partir do zero. Validar viabilidade antes de executar e explicar inviabilidade com causa de domínio. As restrições fortes são bloqueantes: não repetir professor no mesmo slot, respeitar disponibilidade e manter no máximo uma alocação por professor/turma/slot. Minimizar janelas vagas para professor e turma e considerar a preferência ordinal opcional por disciplinas como restrições fracas. A decisão de quem leciona o quê continua humana; o gerador decide apenas quando.
-- **Resultado e exportação:** permitir revisar e disponibilizar o horário final aos professores sem decisões de alocação por parte deles; exportar como tabela/planilha agrupada por dia/horário, professor e disciplina, com agrupamento de turmas compatíveis.
-- **Acessibilidade e operação:** aplicação web utilizável remotamente pelo navegador, com mensagens de erro em linguagem não técnica e suporte à escala de referência de 50 professores, 11 a 14 turmas por turno.
+#### Delimitação de escopo
 
-#### Implementação inicial
+Não fazem parte do escopo obrigatório:
 
-O diretório `frontend/` contém a interface em Vite, React e TypeScript, com página inicial de acesso, painel, grade semanal, alocações, disponibilidade, estrutura acadêmica, horários-base e gestão de usuários. Os cadastros e ações desta versão são funcionais e ficam salvos no navegador; a geração do motor e a integração com o banco seguem como etapas pendentes.
+- Alocação automática de salas (as salas são fixas e conhecidas fora do sistema).
+- Checagem de qualificação ou habilitação do professor (decisão humana anterior).
+- Substituições de última hora ou reprocessamento em tempo real.
+- Junção de turmas em um mesmo horário (ex.: disciplina compartilhada entre turmas).
+- Integração com sistemas externos, incluindo o sistema legado da instituição (RP), descartado como fonte de dados e admitido apenas como inspiração de interface.
 
-A API disponível está em `/api/` e expõe recursos como `usuarios`, `professores`, `disciplinas`, `periodos-letivos`, `cursos`, `turmas`, `periodos-aula`, `slots`, `disponibilidades`, `alocacoes`, `execucoes`, `aulas-agendadas` e `diagnosticos`. Continuam pendentes a integração efetiva desses endpoints, autenticação/autorização no servidor, sincronização entre dispositivos, recuperação automática de senha e chamada real à geração do motor.
+> *Nota:* Extensões de escopo (ex.: alocação de sala, múltiplos professores por aula) são admitidas apenas se documentadas como decisão da equipe, e não como requisito do cliente. Itens marcados como opcionais ou facultativos não integram o escopo obrigatório acordado.
 
-Para executar a interface localmente: `cd frontend`, `npm install` e `npm run dev`. Para compilar: `npm run build`.
+---
 
-### Atualização das telas e regras de acesso
+### Requisitos do sistema
 
-- A primeira página do sistema é o acesso. Na primeira abertura, ela permite cadastrar o administrador inicial; depois, cada pessoa entra com e-mail, senha e perfil. O administrador pode criar acessos de coordenador e professor, e permanece único.
-- O perfil **Administrador** é o único que pode criar, editar ou remover horários-base. **Coordenador** pode cadastrar cursos, turmas, matérias e aulas. **Professor** consulta a grade e mantém apenas a própria disponibilidade.
-- O cadastro de aula solicita horário, matéria, professor, turma e aulas por semana. O cadastro de disponibilidade permite selecionar horários-base já cadastrados. Os formulários validam campos obrigatórios e horários sobrepostos.
-- As telas de horários, cadastros, alocações, disponibilidade e usuários têm ações de inclusão, edição ou remoção de acordo com o perfil. A grade pode ser baixada como arquivo CSV.
-- Nesta versão, os acessos e registros são guardados no navegador usado para abrir o sistema. A autenticação e autorização ainda não estão ligadas ao banco Django; os dados não são compartilhados automaticamente entre navegadores ou computadores. A geração automática do motor ainda não foi conectada à interface.
-- Os formulários usam textos voltados à equipe escolar, sem instruções de integração ou detalhes internos do sistema.
-- O login apresenta as três opções de perfil lado a lado. Após a entrada, a página inicial é a grade semanal; ela mostra as aulas por dia e horário, e para professores exibe somente suas próprias aulas.
-- A grade semanal sempre reserva linhas de horários e colunas dos dias úteis, mesmo antes dos primeiros cadastros, evitando a impressão de página vazia. Mensagens de acesso distinguem e-mail desconhecido, senha incorreta e perfil selecionado diferente do perfil cadastrado.
-- Na área **Usuários** do administrador, há formulários separados para cadastrar professor e coordenador. Após o cadastro, cada pessoa pode entrar com seu perfil e acessar a grade principal. O administrador continua sendo o único perfil autorizado a manter horários-base.
-- A configuração do primeiro administrador permanece disponível enquanto ainda não existir um perfil administrador, mesmo que já haja contas antigas de professor ou coordenador. Isso evita bloquear a configuração da escola por causa de cadastros anteriores.
-- Registros antigos ou incompletos do navegador são tratados antes de montar as telas. Uma falha inesperada de renderização apresenta uma ação para voltar ao acesso em vez de deixar uma página em branco.
-- A grade após o acesso mantém a mesma ordem de hooks do React entre a tela de login e as telas internas; o cadastro e a entrada não devem interromper a abertura da grade.
-- A navegação interna permite voltar à tela anterior. Na área de usuários do administrador, a opção **Recomeçar do zero** pede confirmação e apaga acessos e registros guardados neste navegador, retornando ao cadastro inicial do administrador.
-- O servidor tenta iniciar em `http://localhost:5173`. Se essa porta estiver ocupada, ele inicia automaticamente na próxima porta livre e informa o endereço no terminal. Acesse sempre o endereço mostrado pelo Vite; os dados salvos no navegador são separados por endereço. Inicie com `npm run dev` dentro de `frontend`; não use a visualização estática do editor para abrir esta aplicação React.
-### Task - Criar tela de disponibilidade de professores
+#### Requisitos Funcionais (RF)
 
-- A tela **Disponibilidade** mostra uma grade semanal (dias úteis × horários-base) separada por turno (Manhã, Tarde, Noite).
-- O professor clica em cada horário para marcar ou desmarcar a disponibilidade. Também pode marcar ou limpar o turno inteiro. As alterações são salvas na hora e valem só para a própria disponibilidade. Não há escolha de disciplina nem de turma.
-- A coordenação escolhe um professor e consulta a disponibilidade dele, sem poder editar.
-- Sem horários-base cadastrados, a tela pede ao administrador que os cadastre.
+**1. Controle de acesso, autenticação e papéis**
+O sistema deve controlar o acesso dos usuários por meio de autenticação e de papéis com permissões distintas.
+- **1.1** O sistema deve possuir três papéis de usuário: Admin, Coordenador e Professor.
+- **1.2** O sistema deve possuir um único usuário Admin.
+- **1.3** O sistema deve permitir que o Admin cadastre coordenadores.
+- **1.4** O sistema deve permitir que o Admin cadastre professores.
+- **1.5** O sistema deve autenticar o usuário por login e senha.
+- **1.6** O sistema deve oferecer recuperação de senha em caso de esquecimento.
+- **1.7** O sistema deve restringir as funcionalidades disponíveis conforme o papel do usuário autenticado.
 
+**2. Gestão de slots de horário**
+O sistema deve permitir que o coordenador crie, altere e exclua os slots de horário.
+- **2.1** O sistema deve permitir definir quais dias da semana estão ativos.
+- **2.2** O sistema deve permitir definir o horário de início de cada slot.
+- **2.3** O sistema deve permitir definir a duração de cada slot (ex.: 50 minutos).
+- **2.4** O sistema deve impedir a sobreposição entre slots: um slot só pode iniciar quando o anterior tiver terminado, ou depois, caso haja intervalo.
+- **2.5** O sistema deve tratar os slots cadastrados como o universo de horários possíveis para todas as demais operações (disponibilidade, alocação e geração).
 
-### Integração do frontend com a API
+**3. Gestão da estrutura acadêmica**
+O sistema deve permitir que o coordenador crie, altere e exclua a estrutura acadêmica (cursos, turmas, disciplinas e professores).
+- **3.1** O sistema deve permitir cadastrar cursos com nome e nível de ensino.
+- **3.2** O sistema deve permitir cadastrar turmas com série, curso, quantidade de alunos, período letivo e turno (manhã, tarde ou noite).
+- **3.3** O sistema deve permitir cadastrar disciplinas identificadas por nome.
+- **3.4** O sistema deve permitir cadastrar professores com nome e login.
+- **3.5** O sistema deve relacionar um curso a várias turmas (`1:N`).
+- **3.6** O sistema deve relacionar disciplinas e professores em `N:N` — uma disciplina pode ter vários professores aptos e um professor pode lecionar várias disciplinas.
+- **3.7** O sistema deve associar as disciplinas às turmas por meio do curso.
+- **3.8** O sistema deve armazenar a carga horária na junção entre Curso/Turma e Disciplina, e não no registro da Disciplina, de modo que a mesma disciplina seja reaproveitada em contextos diferentes sem duplicação de registros.
 
-- Todas as telas (acesso, visão geral, horários, alocações, disponibilidade, estrutura acadêmica, slots e usuários) leem e gravam no banco Django pela API. No navegador fica guardada apenas a sessão de quem entrou.
-- Endpoints usados pelas telas, em `/api/ui/`: `estado/` (todos os dados do período letivo ativo e a última geração), `login/`, `contas/`, `registros/<seção>/` (incluir, editar e remover) e `disponibilidade/` (substitui os horários disponíveis de um professor).
-- A geração usa `/api/execucoes/gerar/` com o período letivo ativo e o usuário que solicitou. O resultado fica salvo no banco e volta a aparecer ao abrir o sistema.
-- O nome exibido de cada usuário vem do e-mail, porque o modelo de dados não tem campo de nome. **Recomeçar do zero** limpa só o navegador; os cadastros no banco são mantidos.
-- Para executar: `.\venv\Scripts\python.exe manage.py runserver` e, em outro terminal, `npm run dev` dentro de `frontend` (o Vite repassa `/api` para a porta 8000).
+**4. Declaração de disponibilidade dos professores**
+O sistema deve permitir que o professor declare e mantenha sua disponibilidade.
+- **4.1** O sistema deve permitir que o professor declare disponibilidade apenas dentro dos slots já cadastrados pelo coordenador.
+- **4.2** O sistema deve registrar em quais dias e horários o professor está disponível.
+- **4.3** O sistema deve registrar a quantidade de tempos disponíveis do professor.
+- **4.4** O sistema deve permitir que o professor altere sua disponibilidade antes da geração do horário.
+- **4.5** O sistema não deve permitir que o professor escolha disciplina ou turma.
 
-### autenticação e permisão da api
+**5. Gestão de alocações (demanda de aulas)**
+O sistema deve permitir que o coordenador crie, altere e exclua alocações de professor, disciplina e turma.
+- **5.1** O sistema deve permitir que o coordenador defina a carga horária da alocação, em número de aulas por semana.
+- **5.2** O sistema deve tratar a alocação como entrada do processo, definida manualmente pelo coordenador, e nunca como resultado calculado.
+- **5.3** O sistema deve bloquear ou emitir aviso quando o coordenador tentar alocar mais tempos do que a disponibilidade declarada pelo professor comporta.
+- **5.4** O sistema deve permitir a revisão das alocações antes da execução da geração.
 
--Verifique  se o login confere a senha , e se o estado ficou salvo no servidor 
+**6. Geração automática do horário**
+O sistema deve gerar automaticamente o horário, atribuindo um slot a cada alocação.
+- **6.1** O sistema deve determinar, para cada alocação, em qual slot a aula ocorrerá.
+- **6.2** O sistema deve considerar válida apenas a solução que não viole nenhuma restrição forte (requisitos 8 a 10).
+- **6.3** O sistema deve buscar minimizar a quantidade de restrições fracas violadas (requisitos 11 a 13), sem que a violação dessas invalide a solução.
+- **6.4** O sistema deve verificar previamente a viabilidade da instância e avisar o usuário quando a geração for impossível (ex.: nenhum professor disponível em determinado dia; disciplina sem cobertura possível).
+- **6.5** O sistema não deve falhar silenciosamente em caso de inviabilidade.
+- **6.6** O sistema deve executar a geração do zero a cada acionamento, sem reaproveitar estado parcial de execuções anteriores.
 
--Criar uma sessão autenticada no servidor após login e permitir encerrar pelo logout 
+**7. Visualização e exportação do horário gerado**
+O sistema deve disponibilizar e exportar o horário gerado.
+- **7.1** O sistema deve permitir que o coordenador visualize o horário gerado.
+- **7.2** O sistema deve entregar ao professor o horário final já pronto, sem exigir dele qualquer decisão de alocação.
+- **7.3** O sistema deve exportar o resultado em formato de tabela ou planilha (Excel).
+- **7.4** O sistema deve organizar a exportação por dia e horário e professor, e por dia e disciplina e turma.
+- **7.5** O sistema deve agrupar a exportação por conjuntos de curso/turma com horários compatíveis (ex.: Ensino Médio manhã e tarde em um grupo; Ensino Fundamental em outro; cursos superiores separados por curso), evitando uma tabela única de grande extensão.
 
+---
 
--aplicar permissões no back end:
+#### Restrições do problema (Constraints)
 
-Admistrador:gerenciamento de contas e professores manter horario base 
+As restrições abaixo governam o comportamento do gerador descrito no requisito 6 e constituem o critério de validação da solução.
 
-Coordenador: Gerenciar a estrutura acadêmica / gerenciar slots de horários  e ver os horários 
-disponibilidade dos professores 
+##### Restrições fortes (hard) — nunca podem ser violadas
 
-Professor :
-Marcar a disponibilidade dele para dar aula e também ver somente a própria disponibilidade podendo alterar somente a própria disponibilidade 
+- **8.** O sistema não deve alocar o mesmo professor em duas turmas no mesmo slot.
+- **9.** O sistema não deve alocar aulas fora da disponibilidade declarada pelo professor.
+- **10.** O sistema deve respeitar a relação de um slot para um professor e uma turma, não admitindo fusão de turmas nem múltiplos professores no mesmo slot e turma.
 
+##### Restrições fracas (soft) — desejáveis, não bloqueantes
 
-Critério de teste:
+- **11.** O sistema deve evitar janelas vagas na grade horária do professor.
+- **12.** O sistema deve evitar janelas vagas na grade horária da turma.
+- **13.** O sistema pode considerar a preferência do professor entre as disciplinas que leciona *(requisito opcional, fora do escopo obrigatório)*.
+  - **13.1** Caso implementado, o professor deve apenas ordenar as disciplinas por prioridade (1.ª, 2.ª, 3.ª opção), sem atribuição de peso ou nota quantificada.
+  - **13.2** A implementação deste requisito altera a natureza do problema, pois o sistema passaria a decidir também a distribuição de disciplinas, e não apenas o horário.
 
-Cada papel só consegue executar a operação definindo pela matriz acima 
+> **Critério de validação:** uma solução é considerada válida quando nenhuma restrição forte é violada. Quanto menor o número de restrições fracas violadas, melhor a qualidade da solução.
 
+---
 
-Não mexer :
-Em nenhum arquivo além dos citados acimas
+#### Requisitos Não Funcionais (RNF)
+
+**14. Acesso web remoto**
+O sistema deve ser uma aplicação web, acessível remotamente por navegador.
+- **14.1** O professor deve conseguir declarar sua disponibilidade fora da instituição, a partir de sua própria residência.
+
+**15. Desempenho e método de otimização**
+O sistema deve empregar algoritmo capaz de resolver instâncias de porte real em tempo praticável.
+- **15.1** O sistema não deve utilizar força bruta: para a escala esperada, a enumeração exaustiva foi estimada pelo cliente em cerca de dois anos de processamento.
+- **15.2** O sistema deve empregar uma formulação real de otimização, como programação linear inteira mista (MILP) ou heurísticas.
+- **15.3** Não há limite rígido de tempo de execução definido pelo cliente.
+- **15.4** O sistema deve suportar a escala de referência de aproximadamente 50 professores, 11 a 14 turmas e os turnos da manhã e da noite.
+- **15.5** O uso de paralelismo é facultativo e fica condicionado à metodologia adotada.
+
+**16. Usabilidade e comunicação de erros**
+O sistema deve comunicar erros e inviabilidades em linguagem compreensível ao usuário não técnico.
+- **16.1** As mensagens devem descrever a causa em termos do domínio, como *"Não foi possível gerar o horário: a disciplina X não possui professor disponível na Y-feira"*.
+- **16.2** As mensagens não devem expor termos internos do algoritmo, como *infeasible* ou *constraint violation*.
+
+**17. Modelagem e normalização de dados**
+O modelo de dados deve ser normalizado, evitando redundância e desperdício de espaço.
+- **17.1** O modelo não deve duplicar a estrutura para tratar turnos distintos.
+- **17.2** O modelo não deve duplicar registros de disciplina por contexto de turma ou curso.
+- **17.3** A modelagem pode, opcionalmente, tratar cada turno (manhã, tarde e noite) como subproblema independente, reduzindo a dimensionalidade da formulação.
+
+**18. Integração entre interface e banco de dados**
+A interface deve ser definida pela equipe de forma integrada ao projeto do banco de dados.
+- **18.1** O front-end é de livre escolha da equipe, sem imposição do cliente.
+- **18.2** Ferramentas existentes como FET, Urânia e PowerCubus podem ser consultadas como referência funcional e de experiência de uso.
+
+---
+
+### Documentos de referência em `./docs`
+
+- [`docs/requisitostimetabling.pdf`](file:///c:/Users/Pedro/timetabling_V0.2/docs/requisitostimetabling.pdf): Documento de Requisitos consolidado a partir da entrevista de levantamento de requisitos com o cliente.
+- [`docs/Plano_de_acao_Timetabling.pdf`](file:///c:/Users/Pedro/timetabling_V0.2/docs/Plano_de_acao_Timetabling.pdf): Plano de ação e análise de prontidão para conclusão do MVP (priorizando controle de acesso na API, completude de cadastros, consultas por professor e validação reproduzível do motor; deixando recuperação automática de senha, implantação remota e exportação Excel avançada para etapas posteriores ao núcleo do MVP).
+- [`docs/queries.sql`](file:///c:/Users/Pedro/timetabling_V0.2/docs/queries.sql): Modelagem relacional de referência do banco de dados.
