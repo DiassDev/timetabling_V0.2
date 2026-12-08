@@ -116,6 +116,31 @@ class AlocacaoSerializer(serializers.ModelSerializer):
         model = Alocacao
         fields = "__all__"
 
+    def validate(self, attrs: dict) -> dict:
+        turma = attrs.get("turma") or getattr(self.instance, "turma", None)
+        professor = attrs.get("professor") or getattr(self.instance, "professor", None)
+        aulas_semana = attrs.get("aulas_semana") or getattr(self.instance, "aulas_semana", 0)
+        if turma and professor and aulas_semana:
+            disponiveis_turno = Disponibilidade.objects.filter(
+                professor=professor,
+                periodo_letivo=turma.periodo_letivo,
+                slot__periodo_aula__turno=turma.turno,
+            ).count()
+            outras = Alocacao.objects.filter(
+                professor=professor,
+                turma__periodo_letivo=turma.periodo_letivo,
+                turma__turno=turma.turno,
+            )
+            if self.instance is not None:
+                outras = outras.exclude(pk=self.instance.pk)
+            carga_total = sum(outras.values_list("aulas_semana", flat=True)) + aulas_semana
+            if carga_total > disponiveis_turno:
+                raise serializers.ValidationError(
+                    f"Disponibilidade insuficiente no turno {turma.get_turno_display()}: "
+                    f"professor possui {disponiveis_turno} horário(s) disponível(is) para {carga_total} aula(s)."
+                )
+        return attrs
+
 
 class PreferenciaDisciplinaSerializer(serializers.ModelSerializer):
     class Meta:

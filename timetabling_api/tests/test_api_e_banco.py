@@ -177,3 +177,72 @@ class TestApiRestTimetabling(APITestCase):
         self.assertIn("dados_sincronizados", resp.data)
         self.assertGreater(len(resp.data["grade"]), 0)
 
+    def test_cadastro_academico_explicito_curso_e_turma(self) -> None:
+        r_curso = self.client.post(
+            "/api/ui/registros/academic/",
+            {"tipo": "Curso", "nome": "Fundamental II", "nivelEnsino": "FUNDAMENTAL"},
+            format="json",
+        )
+        self.assertEqual(r_curso.status_code, status.HTTP_200_OK)
+        curso_criado = next(a for a in r_curso.data["academic"] if a["nome"] == "Fundamental II")
+        self.assertEqual(curso_criado["nivelEnsino"], NivelEnsino.FUNDAMENTAL)
+
+        r_turma = self.client.post(
+            "/api/ui/registros/academic/",
+            {
+                "tipo": "Turma",
+                "cursoId": curso_criado["id"],
+                "serie": "8º Ano",
+                "identificador": "B",
+                "turno": "Tarde",
+                "qtdAlunos": "42",
+            },
+            format="json",
+        )
+        self.assertEqual(r_turma.status_code, status.HTTP_200_OK)
+        turma_criada = next(a for a in r_turma.data["academic"] if a["nome"] == "8º Ano B")
+        self.assertEqual(turma_criada["curso"], "Fundamental II")
+        self.assertEqual(turma_criada["qtdAlunos"], "42")
+        self.assertEqual(turma_criada["turno"], "Tarde")
+
+    def test_alocacao_bloqueia_excesso_sobre_disponibilidade_professor(self) -> None:
+        Disponibilidade.objects.create(professor=self.prof, slot=self.s1, periodo_letivo=self.periodo)
+
+        # Professor tem apenas 1 slot disponível no turno Manhã; tentar alocar 2 aulas deve ser bloqueado
+        r_ui_excesso = self.client.post(
+            "/api/ui/registros/allocations/",
+            {
+                "materia": f"disc-{self.disc.id}",
+                "professor": "ana@escola.com",
+                "turma": f"turma-{self.turma.id}",
+                "aulas": "2",
+            },
+            format="json",
+        )
+        self.assertEqual(r_ui_excesso.status_code, status.HTTP_400_BAD_REQUEST)
+
+        r_rest_excesso = self.client.post(
+            "/api/alocacoes/",
+            {
+                "turma": self.turma.id,
+                "disciplina": self.disc.id,
+                "professor": self.prof.id,
+                "aulas_semana": 2,
+            },
+            format="json",
+        )
+        self.assertEqual(r_rest_excesso.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Dentro da disponibilidade (1 aula <= 1 slot) deve permitir
+        r_ui_ok = self.client.post(
+            "/api/ui/registros/allocations/",
+            {
+                "materia": f"disc-{self.disc.id}",
+                "professor": "ana@escola.com",
+                "turma": f"turma-{self.turma.id}",
+                "aulas": "1",
+            },
+            format="json",
+        )
+        self.assertEqual(r_ui_ok.status_code, status.HTTP_200_OK)
+

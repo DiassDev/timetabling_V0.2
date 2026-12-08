@@ -84,7 +84,13 @@ def estado_completo(usuario: Usuario | None = None) -> dict:
     ]
 
     academic = [
-        {"id": f"curso-{c.id}", "tipo": "Curso", "nome": c.nome, "detalhes": c.get_nivel_ensino_display()}
+        {
+            "id": f"curso-{c.id}",
+            "tipo": "Curso",
+            "nome": c.nome,
+            "nivelEnsino": c.nivel_ensino,
+            "detalhes": c.get_nivel_ensino_display(),
+        }
         for c in Curso.objects.order_by("id")
     ]
     for t in Turma.objects.select_related("curso").filter(periodo_letivo=periodo).order_by("id"):
@@ -93,8 +99,12 @@ def estado_completo(usuario: Usuario | None = None) -> dict:
                 "id": f"turma-{t.id}",
                 "tipo": "Turma",
                 "nome": f"{t.serie} {t.identificador}".strip(),
+                "serie": t.serie,
+                "identificador": t.identificador,
                 "turno": TURNO_UI[t.turno],
                 "curso": t.curso.nome,
+                "cursoId": f"curso-{t.curso_id}",
+                "qtdAlunos": str(t.qtd_alunos),
                 "detalhes": f"{t.curso.nome} · {t.qtd_alunos} alunos",
             }
         )
@@ -208,25 +218,56 @@ def salvar_slot(row: dict, slot_id: int | None) -> None:
 
 def salvar_academico(row: dict, row_id: str | None) -> None:
     tipo, nome = row.get("tipo"), str(row.get("nome") or "").strip()
-    if not nome:
-        raise ErroDominio("Informe o nome.")
 
     if tipo == "Curso":
-        nivel = NivelEnsino.FUNDAMENTAL if "fundamental" in str(row.get("detalhes", "")).lower() else NivelEnsino.MEDIO
+        if not nome:
+            raise ErroDominio("Informe o nome do curso.")
+        nivel_informado = str(row.get("nivelEnsino") or "").strip().upper()
+        if nivel_informado in NivelEnsino.values:
+            nivel = nivel_informado
+        else:
+            nivel = NivelEnsino.FUNDAMENTAL if "fundamental" in str(row.get("detalhes", "")).lower() else NivelEnsino.MEDIO
         curso = Curso.objects.get(pk=_id_numerico(row_id, "curso-")) if row_id else Curso()
         curso.nome, curso.nivel_ensino = nome, nivel
         curso.save()
     elif tipo == "Disciplina":
+        if not nome:
+            raise ErroDominio("Informe o nome da disciplina.")
         disc = Disciplina.objects.get(pk=_id_numerico(row_id, "disc-")) if row_id else Disciplina()
         disc.nome = nome
         disc.save()
     elif tipo == "Turma":
-        partes = nome.rsplit(" ", 1)
-        serie, identificador = (partes[0], partes[1]) if len(partes) == 2 else (nome, "A")
-        curso = Curso.objects.filter(nome=row.get("curso")).first() or Curso.objects.order_by("id").first()
-        if curso is None:
-            curso = Curso.objects.create(nome="Ensino Médio", nivel_ensino=NivelEnsino.MEDIO)
+        serie = str(row.get("serie") or "").strip()
+        identificador = str(row.get("identificador") or "").strip()
+        if not serie or not identificador:
+            if not nome:
+                raise ErroDominio("Informe a série e o identificador da turma.")
+            partes = nome.rsplit(" ", 1)
+            serie, identificador = (partes[0], partes[1]) if len(partes) == 2 else (nome, "A")
+
+        curso_ref = str(row.get("cursoId") or row.get("curso") or "").strip()
+        if curso_ref.startswith("curso-"):
+            curso = Curso.objects.get(pk=_id_numerico(curso_ref, "curso-"))
+        elif curso_ref:
+            curso = Curso.objects.filter(nome=curso_ref).first()
+            if curso is None:
+                raise ErroDominio("Curso selecionado não encontrado.")
+        else:
+            curso = Curso.objects.order_by("id").first()
+            if curso is None:
+                curso = Curso.objects.create(nome="Ensino Médio", nivel_ensino=NivelEnsino.MEDIO)
+
         turma = Turma.objects.get(pk=_id_numerico(row_id, "turma-")) if row_id else Turma(qtd_alunos=30)
+        qtd_raw = row.get("qtdAlunos") if row.get("qtdAlunos") is not None else row.get("qtd_alunos")
+        if qtd_raw is not None and str(qtd_raw).strip() != "":
+            try:
+                qtd_alunos = int(qtd_raw)
+            except (TypeError, ValueError):
+                raise ErroDominio("Informe uma quantidade válida de alunos.")
+            if qtd_alunos <= 0:
+                raise ErroDominio("A quantidade de alunos deve ser maior que zero.")
+            turma.qtd_alunos = qtd_alunos
+
         turma.curso, turma.periodo_letivo = curso, periodo_ativo()
         turma.serie, turma.identificador = serie[:20], identificador[:20]
         turma.turno = TURNO_DB.get(row.get("turno"), Turno.MANHA)
@@ -240,9 +281,32 @@ def salvar_alocacao(row: dict, aloc_id: int | None) -> None:
     if aulas <= 0:
         raise ErroDominio("Informe a quantidade de aulas por semana.")
     aloc = Alocacao.objects.get(pk=aloc_id) if aloc_id else Alocacao()
-    aloc.turma_id = _id_numerico(row.get("turma"), "turma-")
-    aloc.disciplina_id = _id_numerico(row.get("materia"), "disc-")
-    aloc.professor = _professor_por_email(row.get("professor"))
+    turma = Turma.objects.get(pk=_id_numerico(row.get("turma"), "turma-"))
+    professor = _professor_por_email(row.get("professor"))
+    disciplina_id = _id_numerico(row.get("materia"), "disc-")
+
+    disponiveis_turno = Disponibilidade.objects.filter(
+        professor=professor,
+        periodo_letivo=turma.periodo_letivo,
+        slot__periodo_aula__turno=turma.turno,
+    ).count()
+    outras = Alocacao.objects.filter(
+        professor=professor,
+        turma__periodo_letivo=turma.periodo_letivo,
+        turma__turno=turma.turno,
+    )
+    if aloc.pk:
+        outras = outras.exclude(pk=aloc.pk)
+    carga_total = sum(outras.values_list("aulas_semana", flat=True)) + aulas
+    if carga_total > disponiveis_turno:
+        raise ErroDominio(
+            f"O professor {nome_de_email(professor.usuario.email)} possui {disponiveis_turno} "
+            f"horário(s) disponível(is) no turno {TURNO_UI[turma.turno]}, insuficiente para {carga_total} aula(s) semanal(is)."
+        )
+
+    aloc.turma = turma
+    aloc.disciplina_id = disciplina_id
+    aloc.professor = professor
     aloc.aulas_semana = aulas
     aloc.save()
     ProfessorDisciplina.objects.get_or_create(professor=aloc.professor, disciplina_id=aloc.disciplina_id)

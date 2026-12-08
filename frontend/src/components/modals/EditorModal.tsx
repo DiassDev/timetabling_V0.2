@@ -96,13 +96,6 @@ export function EditorModal({
                 .map(a => [a.id, a.nome]),
             },
             { key: 'aulas', label: 'Aulas por semana', type: 'number' },
-            {
-              key: 'slotId',
-              label: 'Horário preferencial (opcional)',
-              type: 'select',
-              options: slotOptions,
-              required: false,
-            },
           ]
         : availability
           ? teacher
@@ -142,9 +135,22 @@ export function EditorModal({
                     ['Disciplina', 'Matéria'],
                   ],
                 },
-                { key: 'nome', label: 'Nome', type: 'text' },
                 ...(form.tipo === 'Turma'
                   ? [
+                      {
+                        key: 'cursoId',
+                        label: 'Curso',
+                        type: 'select',
+                        options: data.academic
+                          .filter(a => a.tipo === 'Curso')
+                          .map(a => [a.id, a.nome] as [string, string]),
+                      },
+                      { key: 'serie', label: 'Série / Ano', type: 'text' },
+                      {
+                        key: 'identificador',
+                        label: 'Identificador da turma',
+                        type: 'text',
+                      },
                       {
                         key: 'turno',
                         label: 'Turno da turma',
@@ -155,9 +161,34 @@ export function EditorModal({
                           ['Noite', 'Noite'],
                         ] as [string, string][],
                       },
+                      {
+                        key: 'qtdAlunos',
+                        label: 'Quantidade de alunos',
+                        type: 'number',
+                      },
                     ]
-                  : []),
-                { key: 'detalhes', label: 'Detalhes', type: 'text' },
+                  : form.tipo === 'Curso'
+                    ? [
+                        { key: 'nome', label: 'Nome do curso', type: 'text' },
+                        {
+                          key: 'nivelEnsino',
+                          label: 'Nível de ensino',
+                          type: 'select',
+                          options: [
+                            ['FUNDAMENTAL', 'Ensino Fundamental'],
+                            ['MEDIO', 'Ensino Médio'],
+                          ] as [string, string][],
+                        },
+                      ]
+                    : [
+                        { key: 'nome', label: 'Nome', type: 'text' },
+                        {
+                          key: 'detalhes',
+                          label: 'Detalhes',
+                          type: 'text',
+                          required: false,
+                        },
+                      ]),
               ]
             : []
 
@@ -193,6 +224,45 @@ export function EditorModal({
           'Esse horário se sobrepõe a outro. Ajuste o início ou a duração.'
         )
         return
+      }
+    }
+
+    if (allocation) {
+      const aulas = Number(form.aulas || 0)
+      if (!Number.isInteger(aulas) || aulas <= 0) {
+        setError('Informe uma quantidade válida de aulas por semana.')
+        return
+      }
+      const turmaSelecionada = data.academic.find(
+        a => a.tipo === 'Turma' && a.id === form.turma
+      )
+      const turnoTurma = turmaSelecionada?.turno
+      if (turnoTurma && form.professor) {
+        const slotsTurno = new Set(
+          data.slots.filter(s => s.turno === turnoTurma).map(s => s.id)
+        )
+        const disponiveisNoTurno = data.availability.filter(
+          av => av.email === form.professor && slotsTurno.has(av.slotId)
+        ).length
+        const turmasMesmoTurno = new Set(
+          data.academic
+            .filter(a => a.tipo === 'Turma' && a.turno === turnoTurma)
+            .map(a => a.id)
+        )
+        const cargaExistente = data.allocations
+          .filter(
+            al =>
+              al.id !== form.id &&
+              al.professor === form.professor &&
+              turmasMesmoTurno.has(al.turma)
+          )
+          .reduce((acc, al) => acc + Number(al.aulas || 0), 0)
+        if (cargaExistente + aulas > disponiveisNoTurno) {
+          setError(
+            `O professor possui apenas ${disponiveisNoTurno} horário(s) disponível(is) no turno ${turnoTurma}, insuficiente para ${cargaExistente + aulas} aula(s) semanal(is).`
+          )
+          return
+        }
       }
     }
 
