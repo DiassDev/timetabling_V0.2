@@ -1,8 +1,10 @@
 import {
+  BookMarked,
   BookOpen,
   CalendarDays,
   Clock3,
   GraduationCap,
+  Layers,
   LayoutDashboard,
   Settings2,
   Users,
@@ -50,12 +52,19 @@ export const screens: Record<Role, Array<[Screen, LucideIcon]>> = {
     ['Horários', CalendarDays],
     ['Alocações', BookOpen],
     ['Disponibilidade', Clock3],
-    ['Estrutura acadêmica', GraduationCap],
     ['Slots de horário', Settings2],
   ],
   PROFESSOR: [
     ['Horários', CalendarDays],
     ['Disponibilidade', Clock3],
+  ],
+}
+
+export const academicScreens: Partial<Record<Role, Array<[Screen, LucideIcon]>>> = {
+  COORDENADOR: [
+    ['Cursos', GraduationCap],
+    ['Turmas', Layers],
+    ['Disciplinas', BookMarked],
   ],
 }
 

@@ -5,7 +5,7 @@ import {
   LogOut,
   X,
 } from 'lucide-react'
-import { labels, screens } from '../shared/constants'
+import { academicScreens, labels, screens } from '../shared/constants'
 import type { Account, Screen } from '../shared/types'
 
 type SidebarProps = {
@@ -32,6 +32,7 @@ export function Sidebar({
   onLogout,
 }: SidebarProps) {
   const nav = screens[active.role]
+  const academicNav = academicScreens[active.role] || []
 
   return (
     <>
@@ -77,6 +78,26 @@ export function Sidebar({
             </button>
           ))}
         </nav>
+
+        {academicNav.length > 0 && (
+          <>
+            <label className="caption caption-spaced">
+              ESTRUTURA ACADÊMICA
+            </label>
+            <nav>
+              {academicNav.map(([label, Icon]) => (
+                <button
+                  key={label}
+                  className={'nav-item ' + (screen === label ? 'active' : '')}
+                  onClick={() => onNavigate(label)}
+                >
+                  <Icon size={17} />
+                  {label}
+                </button>
+              ))}
+            </nav>
+          </>
+        )}
 
         <div className="side-bottom">
           <div className="help-card">

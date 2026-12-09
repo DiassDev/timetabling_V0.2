@@ -31,7 +31,9 @@ import {
   useStoredState,
 } from './components/shared/utils'
 import { Toast } from './components/ui/Toast'
-import { AcademicStructure } from './components/views/AcademicStructure'
+import { ClassesView } from './components/views/academic/ClassesView'
+import { CoursesView } from './components/views/academic/CoursesView'
+import { SubjectsView } from './components/views/academic/SubjectsView'
 import { Allocations } from './components/views/Allocations'
 import { Availability } from './components/views/Availability'
 import { Dashboard } from './components/views/Dashboard'
@@ -604,14 +606,34 @@ export default function App() {
                 )
               }}
             />
-          ) : screen === 'Estrutura acadêmica' ? (
-            <AcademicStructure
+          ) : screen === 'Cursos' ? (
+            <CoursesView
               data={data}
               search={search}
-              onCreate={openNewAcademic}
+              onCreate={() => openNewAcademic('Curso')}
               onEdit={row => setEditor(row)}
               onDelete={row =>
-                requestDeleteRow('academic', row, row.nome || 'registro')
+                requestDeleteRow('academic', row, row.nome || 'curso')
+              }
+            />
+          ) : screen === 'Turmas' ? (
+            <ClassesView
+              data={data}
+              search={search}
+              onCreate={() => openNewAcademic('Turma')}
+              onEdit={row => setEditor(row)}
+              onDelete={row =>
+                requestDeleteRow('academic', row, row.nome || 'turma')
+              }
+            />
+          ) : screen === 'Disciplinas' ? (
+            <SubjectsView
+              data={data}
+              search={search}
+              onCreate={() => openNewAcademic('Disciplina')}
+              onEdit={row => setEditor(row)}
+              onDelete={row =>
+                requestDeleteRow('academic', row, row.nome || 'disciplina')
               }
             />
           ) : screen === 'Alocações' ? (

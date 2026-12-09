@@ -57,8 +57,8 @@ export function HelpModal({ role, onClose }: HelpModalProps) {
             },
             {
               icon: GraduationCap,
-              title: '2. Estrutura acadêmica',
-              text: 'Cadastre cursos, turmas (com curso, série, turno e alunos) e disciplinas.',
+              title: '2. Estrutura acadêmica (Cursos, Turmas e Disciplinas)',
+              text: 'Use os módulos separados no menu lateral para cadastrar cursos, turmas (com curso, série, turno e alunos) e disciplinas.',
             },
             {
               icon: Clock3,

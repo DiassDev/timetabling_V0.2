@@ -70,9 +70,15 @@ export function Dashboard({
       : role === 'COORDENADOR'
         ? [
             [
-              'Estrutura acadêmica',
-              'Gerencie cursos, turmas e disciplinas.',
-              'Estrutura acadêmica',
+              'Cursos',
+              'Gerencie cursos e níveis de ensino.',
+              'Cursos',
+              GraduationCap,
+            ],
+            [
+              'Turmas',
+              'Organize turmas por curso, série e turno.',
+              'Turmas',
               GraduationCap,
             ],
             [
@@ -124,9 +130,19 @@ export function Dashboard({
       target: 'Slots de horário',
     },
     {
-      label: `Estrutura acadêmica (${coursesCount} cursos, ${classesCount} turmas, ${subjectsCount} disciplinas)`,
-      done: coursesCount > 0 && classesCount > 0 && subjectsCount > 0,
-      target: role === 'ADMIN' ? 'Horários' : 'Estrutura acadêmica',
+      label: `Cursos cadastrados (${coursesCount})`,
+      done: coursesCount > 0,
+      target: role === 'ADMIN' ? 'Horários' : 'Cursos',
+    },
+    {
+      label: `Turmas cadastradas (${classesCount})`,
+      done: classesCount > 0,
+      target: role === 'ADMIN' ? 'Horários' : 'Turmas',
+    },
+    {
+      label: `Disciplinas cadastradas (${subjectsCount})`,
+      done: subjectsCount > 0,
+      target: role === 'ADMIN' ? 'Horários' : 'Disciplinas',
     },
     {
       label: `Disponibilidade dos professores (${data.availability.length} marcações)`,
@@ -234,7 +250,7 @@ export function Dashboard({
                     ? 'Slots de horário'
                     : role === 'PROFESSOR'
                       ? 'Disponibilidade'
-                      : 'Estrutura acadêmica'
+                      : 'Cursos'
                 )
               }
             >
@@ -242,7 +258,7 @@ export function Dashboard({
                 ? 'Configurar horários'
                 : role === 'PROFESSOR'
                   ? 'Minha disponibilidade'
-                  : 'Estrutura acadêmica'}{' '}
+                  : 'Gerenciar cursos'}{' '}
               <ChevronRight size={15} />
             </button>
           </div>

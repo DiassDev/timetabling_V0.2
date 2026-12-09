@@ -73,7 +73,7 @@ export const sectionFor = (s: Screen): keyof Data | undefined =>
     ? 'allocations'
     : s === 'Disponibilidade'
       ? 'availability'
-      : s === 'Estrutura acadêmica'
+      : s === 'Cursos' || s === 'Turmas' || s === 'Disciplinas'
         ? 'academic'
         : s === 'Slots de horário'
           ? 'slots'
@@ -106,11 +106,15 @@ export function emptyHeading(s: Screen) {
     ? 'Nenhuma aula cadastrada ainda'
     : s === 'Disponibilidade'
       ? 'Nenhum horário informado ainda'
-      : s === 'Estrutura acadêmica'
-        ? 'Sua escola ainda não tem cadastros'
-        : s === 'Slots de horário'
-          ? 'Os horários-base ainda não foram definidos'
-          : 'Nenhum registro encontrado'
+      : s === 'Cursos'
+        ? 'Nenhum curso cadastrado ainda'
+        : s === 'Turmas'
+          ? 'Nenhuma turma cadastrada ainda'
+          : s === 'Disciplinas'
+            ? 'Nenhuma disciplina cadastrada ainda'
+            : s === 'Slots de horário'
+              ? 'Os horários-base ainda não foram definidos'
+              : 'Nenhum registro encontrado'
 }
 
 export function emptyText(s: Screen) {
@@ -118,11 +122,15 @@ export function emptyText(s: Screen) {
     ? 'Adicione uma aula escolhendo matéria, professor, turma e carga semanal.'
     : s === 'Disponibilidade'
       ? 'Adicione os horários em que pode dar aulas.'
-      : s === 'Estrutura acadêmica'
-        ? 'Cadastre cursos, turmas e matérias para usar nas aulas.'
-        : s === 'Slots de horário'
-          ? 'Cadastre os horários em que as aulas acontecem.'
-          : 'Adicione um registro para começar.'
+      : s === 'Cursos'
+        ? 'Cadastre os cursos e níveis de ensino da instituição.'
+        : s === 'Turmas'
+          ? 'Cadastre as turmas vinculadas aos cursos e turnos.'
+          : s === 'Disciplinas'
+            ? 'Cadastre as disciplinas ofertadas pela instituição.'
+            : s === 'Slots de horário'
+              ? 'Cadastre os horários em que as aulas acontecem.'
+              : 'Adicione um registro para começar.'
 }
 
 export function screenDescription(s: Screen, role: Role) {
@@ -142,13 +150,19 @@ export function screenDescription(s: Screen, role: Role) {
       ? 'Marque na grade semanal os horários em que você pode lecionar.'
       : 'Consulte a disponibilidade declarada por cada professor nos turnos ativos.'
   }
+  if (s === 'Cursos') {
+    return 'Cadastre e gerencie os cursos e seus respectivos níveis de ensino.'
+  }
+  if (s === 'Turmas') {
+    return 'Organize as turmas por curso, série/ano, turno e quantidade de alunos.'
+  }
+  if (s === 'Disciplinas') {
+    return 'Gerencie as disciplinas disponíveis para alocação nas turmas.'
+  }
   if (s === 'Slots de horário') {
     return 'Configure dias ativos, horário de início e duração dos tempos de aula.'
   }
-  if (s === 'Usuários') {
-    return 'Gerencie as contas de coordenadores e professores da instituição.'
-  }
-  return 'Organize cursos, turmas e disciplinas em abas dedicadas.'
+  return 'Gerencie as contas de coordenadores e professores da instituição.'
 }
 
 export function useStoredState<T>(

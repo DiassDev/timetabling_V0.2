@@ -42,7 +42,8 @@ export function EditorModal({
   const slotMode = screen === 'Slots de horário'
   const allocation = screen === 'Alocações'
   const availability = screen === 'Disponibilidade'
-  const academic = screen === 'Estrutura acadêmica'
+  const academic =
+    screen === 'Cursos' || screen === 'Turmas' || screen === 'Disciplinas'
   const teacher = role === 'PROFESSOR'
 
   const slotOptions: [string, string][] = data.slots.map(s => [
@@ -133,17 +134,7 @@ export function EditorModal({
               ]
           : academic
             ? [
-                {
-                  key: 'tipo',
-                  label: 'Tipo de cadastro',
-                  type: 'select',
-                  options: [
-                    ['Curso', 'Curso'],
-                    ['Turma', 'Turma'],
-                    ['Disciplina', 'Matéria'],
-                  ],
-                },
-                ...(form.tipo === 'Turma'
+                ...(screen === 'Turmas' || form.tipo === 'Turma'
                   ? [
                       {
                         key: 'cursoId',
@@ -175,7 +166,7 @@ export function EditorModal({
                         type: 'number',
                       },
                     ]
-                  : form.tipo === 'Curso'
+                  : screen === 'Cursos' || form.tipo === 'Curso'
                     ? [
                         { key: 'nome', label: 'Nome do curso', type: 'text' },
                         {
@@ -189,10 +180,10 @@ export function EditorModal({
                         },
                       ]
                     : [
-                        { key: 'nome', label: 'Nome', type: 'text' },
+                        { key: 'nome', label: 'Nome da disciplina', type: 'text' },
                         {
                           key: 'detalhes',
-                          label: 'Detalhes',
+                          label: 'Observações',
                           type: 'text',
                           required: false,
                         },
@@ -303,7 +294,19 @@ export function EditorModal({
         ? 'Nova aula'
         : availability
           ? 'Horário disponível'
-          : 'Novo cadastro'
+          : screen === 'Cursos'
+            ? form.id
+              ? 'Editar curso'
+              : 'Novo curso'
+            : screen === 'Turmas'
+              ? form.id
+                ? 'Editar turma'
+                : 'Nova turma'
+              : screen === 'Disciplinas'
+                ? form.id
+                  ? 'Editar disciplina'
+                  : 'Nova disciplina'
+                : 'Novo cadastro'
 
   const selectedTurmaObj = allocation
     ? data.academic.find(a => a.tipo === 'Turma' && a.id === form.turma)
@@ -333,7 +336,9 @@ export function EditorModal({
                 ? 'ALOCAÇÃO DE AULA'
                 : screen === 'Disponibilidade'
                   ? 'DISPONIBILIDADE'
-                  : 'CADASTRO'}
+                  : academic
+                    ? 'ESTRUTURA ACADÊMICA'
+                    : 'CADASTRO'}
             </p>
             <h2>{heading}</h2>
           </div>

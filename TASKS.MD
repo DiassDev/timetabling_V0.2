@@ -145,3 +145,12 @@ Vamos adicionar ao dashboard um feedback que mostra as restrições fracas e for
 Faça uma varredura no motor matemático e, após uma análise de funcionamento e de complexidade de algoritmo, gere um documento detalhando o funcionamento do motor como um todo, dispondo das técnicas utilizadas e a complexidade do algoritmo utilizado
 
 - Documentação gerada em `docs/HEURISTICAS.md` cobrindo arquitetura híbrida sequencial (Pré-validação → Algoritmo Genético → Simulated Annealing), modelagem, função objetivo com pesos de restrições fortes/fracas, operadores e hiperparâmetros de cada heurística, análise formal de complexidade de tempo/espaço por módulo e global, aspectos práticos de desempenho e integração transacional no backend (`timetabling_api/services.py`).
+
+### Task - Separar estrutura acadêmica em módulos ( apenas frontend ) ( Done )
+
+Separe estrutura acadêmica entre 3 níveis: cursos, turmas e disciplinas, para melhor organização estrutural de UI/UX.
+
+- Separada a antiga tela única `Estrutura acadêmica` em três módulos independentes no menu lateral (`Cursos`, `Turmas` e `Disciplinas`, agrupados sob a seção **ESTRUTURA ACADÊMICA** para o perfil `COORDENADOR`).
+- Criados os componentes modulares em `frontend/src/components/views/academic/`: `AcademicModulePanel.tsx` (painel e tabela compartilhados), `CoursesView.tsx`, `ClassesView.tsx` e `SubjectsView.tsx`, removendo `AcademicStructure.tsx`.
+- Atualizados `types.ts`, `constants.ts`, `utils.ts`, `Sidebar.tsx`, `App.tsx`, `EditorModal.tsx`, `Dashboard.tsx` e `HelpModal.tsx` para suportar a navegação, busca, criação/edição direta sem seletor redundante de tipo e checklist por módulo.
+- Verificado o build de produção (`npm --prefix frontend run build` / `tsc -b && vite build`) sem erros.

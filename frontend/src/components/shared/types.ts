@@ -5,7 +5,9 @@ export type Screen =
   | 'Horários'
   | 'Alocações'
   | 'Disponibilidade'
-  | 'Estrutura acadêmica'
+  | 'Cursos'
+  | 'Turmas'
+  | 'Disciplinas'
   | 'Slots de horário'
   | 'Usuários'
 
